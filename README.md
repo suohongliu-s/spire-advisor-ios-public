@@ -6,6 +6,16 @@
 
 **让 AI 帮我安装**　[Windows 提示词](docs/install/windows.zh.md#ai) · [Mac 提示词](docs/install/mac.zh.md#ai)
 
+**iPhone 17 Pro 实机**
+
+[![铁甲战士战斗中，手牌上显示 AI 推荐，右侧边缘保留 AI 按钮](docs/images/iphone-collapsed.jpg)](docs/images/iphone-collapsed.jpg)
+
+| 触控面板 · 自动打牌与高亮推荐 | 完整设置 · 调整等待时间 |
+| --- | --- |
+| [![iPhone 展开的 SpireAdvisor 面板，包含完整设置、自动打牌、高亮和详细建议](docs/images/iphone-controls.jpg)](docs/images/iphone-controls.jpg) | [![iPhone 完整设置中的时间滑块和加减按钮](docs/images/iphone-settings.jpg)](docs/images/iphone-settings.jpg) |
+
+**M1 iPad Pro 实机**
+
 | iPad 实战 · AI 建议与触控按钮 | 完整设置 · 节奏与功能开关 |
 | --- | --- |
 | [![铁甲战士战斗中，AI 面板列出建议并高亮手牌](docs/images/ipad-combat.jpg)](docs/images/ipad-combat.jpg) | [![iPad 上的完整设置页，包含节奏预设、自动爬塔和单步辅助](docs/images/ipad-settings.jpg)](docs/images/ipad-settings.jpg) |
@@ -32,7 +42,7 @@
 | 设备 | 已验证范围 |
 | --- | --- |
 | M1 iPad Pro（真机） | 进入游戏主菜单、加载 AI 面板，六个角色的参考局面均通过本地推理校验。早期版本另有铁甲战士实战记录。 |
-| iPhone 17 Pro（真机，iOS 27.3） | v0.1.0 已进入游戏主菜单并加载 AI 面板；六个角色的参考局面均在手机上通过推理校验。 |
+| iPhone 17 Pro（真机，iOS 27.3） | v0.1.0 已进入游戏主菜单并加载 AI 面板；六个角色的参考局面均在手机上通过推理校验。上图记录了铁甲战士实战中的手牌推荐。 |
 | iPhone 17 Pro（模拟器） | 六角色推理、触控按钮，以及四种窗口尺寸下的设置布局和点按位置。 |
 
 六角色版尚未逐一实测所有角色的真实战斗。其他机型的内存需求与实战表现待验证。

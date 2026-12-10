@@ -6,6 +6,16 @@ This port brings YuuLuo’s SpireAdvisor game assistant and SpireNet character m
 
 **Install with an AI assistant**　[Windows prompt](docs/install/windows.en.md#ai) · [Mac prompt](docs/install/mac.en.md#ai)
 
+**iPhone 17 Pro**
+
+[![An Ironclad battle with a recommended card highlighted and the AI button at the right edge](docs/images/iphone-collapsed.jpg)](docs/images/iphone-collapsed.jpg)
+
+| Touch panel · auto-play and card highlighting | Full settings · timing controls |
+| --- | --- |
+| [![Expanded iPhone controls for full settings, auto-play, highlights and detailed advice](docs/images/iphone-controls.jpg)](docs/images/iphone-controls.jpg) | [![Timing sliders and stepper buttons in the full iPhone settings](docs/images/iphone-settings.jpg)](docs/images/iphone-settings.jpg) |
+
+**M1 iPad Pro**
+
 | iPad gameplay · advice and touch controls | Full settings · presets and switches |
 | --- | --- |
 | [![In combat, the advisor ranks actions and highlights the recommended card](docs/images/ipad-combat.jpg)](docs/images/ipad-combat.jpg) | [![Native iPad settings with speed presets, auto-play and single-step assist](docs/images/ipad-settings.jpg)](docs/images/ipad-settings.jpg) |
@@ -32,7 +42,7 @@ This port brings YuuLuo’s SpireAdvisor game assistant and SpireNet character m
 | Device | Verified on this device |
 | --- | --- |
 | M1 iPad Pro (hardware) | Reached the game menu, loaded the AI panel and passed reference decisions for all six characters. An earlier build also returned live Ironclad advice. |
-| iPhone 17 Pro (hardware, iOS 27.3) | v0.1.0 reached the game menu and loaded the AI panel. All six character reference decisions passed on the phone. |
+| iPhone 17 Pro (hardware, iOS 27.3) | v0.1.0 reached the game menu and loaded the AI panel. All six character reference decisions passed on the phone. The screenshots show card recommendations during a live Ironclad battle. |
 | iPhone 17 Pro (simulator) | Inference for six characters, touch controls, and settings layout and touch targets at four window sizes. |
 
 Individual live battles for every character on the six-model build remain untested. Memory requirements and gameplay on other devices still need testing.
