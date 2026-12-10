@@ -1,0 +1,110 @@
+--- a/mod/src/Advisor/FrameSource.cs
++++ b/mod/src/Advisor/FrameSource.cs
+@@ -19,6 +19,8 @@
+ {
+     public const int ResetFlags = 795;
+
++    private readonly Dictionary<string, int> roleFlags = new(StringComparer.Ordinal);
++
+     public readonly VocabSet Vocab;
+     public readonly int CatalogHash;
+     public readonly ObsEncoder Encoder;
+@@ -35,6 +37,9 @@
+
+     public FrameSource(string vocabDir, string gameVersion)
+     {
++        var manifest = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(vocabDir, "roles.json")))!.AsObject();
++        foreach (var (role, spec) in manifest)
++            roleFlags.Add(role, spec!["reset_flags"]!.GetValue<int>());
+         string vp = Path.Combine(vocabDir, "vocab.json");
+         string cp = Path.Combine(vocabDir, "catalog.json");
+         Vocab = VocabSet.FromJson(CanonicalJson.ParseFile(vp));
+@@ -129,6 +134,10 @@
+     /// <summary>Encodes an OBS frame; the bytes are copied (the encoder reuses its buffer).</summary>
+     public byte[] Encode(Decision d, int episodeId, int stepId, int autoSteps)
+     {
++        string role = d.Episode.Run.Players[0].Character.Id.Entry;
++        if (!roleFlags.TryGetValue(role, out int flags))
++            throw new InvalidOperationException($"No specialist model for {role}");
++        SetResetFlags(flags);
+         Encoder.EncodeDecision(d, episodeId, stepId, autoSteps);
+         return Encoder.Payload.ToArray();
+     }
+--- a/mod/src/Decisions/Scanner.cs
++++ b/mod/src/Decisions/Scanner.cs
+@@ -96,6 +96,25 @@
+         _result.Decision = _d;
+     }
+
++    public RunContext? EnsureRunContext()
++    {
++        RunState? run = RunManager.Instance?.DebugOnlyGetState();
++        if (run == null)
++        {
++            return null;
++        }
++        if (!ReferenceEquals(run, _run))
++        {
++            _run = run;
++            Context = new RunContext(run, Counters);
++            Episode++;
++            _selection = null;
++            SelectionCapture.Clear();
++            DrawKnowledgeTracker.ResetTransientState();
++        }
++        return Context;
++    }
++
+     public ScanResult Scan()
+     {
+         ScanResult r = _result;
+@@ -107,19 +126,19 @@
+         RunState? run = rm.DebugOnlyGetState();
+         if (run == null || NRun.Instance == null)
+         {
+-            _run = null;
+-            Context = null;
++            if (run == null)
++            {
++                _run = null;
++                Context = null;
++            }
++            else
++            {
++                EnsureRunContext();
++            }
+             r.State = ScanState.NoRun;
+             return r;
+         }
+-        if (!ReferenceEquals(run, _run))
+-        {
+-            _run = run;
+-            Context = new RunContext(run, Counters);
+-            Episode++;
+-            _selection = null;
+-            SelectionCapture.Clear();
+-        }
++        EnsureRunContext();
+         if (run.Players.Count != 1)
+         {
+             r.State = ScanState.Multiplayer;
+--- a/mod/src/Advisor/Advisor.cs
++++ b/mod/src/Advisor/Advisor.cs
+@@ -25,6 +25,7 @@
+     private readonly string _configPath;
+     private readonly FrameSource _frames;
+     private readonly Scanner _scanner;
++    public RunContext? CurrentRunContext => _scanner.EnsureRunContext();
+     private readonly AdvisorClient _client;
+     private readonly Hud _hud;
+     private readonly SettingsPanel _settings;
+--- a/mod/src/Entry.cs
++++ b/mod/src/Entry.cs
+@@ -56,6 +56,7 @@
+             Harmony h = new Harmony("yuuluo.spireadvisor");
+             TryInstallPatch("SelectionCapture", () => SelectionCapture.Install(h));
+             TryInstallPatch("IntentTracker", () => IntentTracker.Install(h));
++            TryInstallPatch("DrawKnowledgeTracker", () => DrawKnowledgeTracker.Install(h));
+             TryInstallPatch("InputLog", () => InputLog.Install(h));
+             TryInstallPatch("BackgroundGuard", () => BackgroundGuard.Install(h));
+             Log.Info("read-only patches installed: " + SelectionCapture.PatchCount + " selection captures, intent tracker, " + InputLog.PatchCount + " input log, " + BackgroundGuard.PatchCount + " background guards");

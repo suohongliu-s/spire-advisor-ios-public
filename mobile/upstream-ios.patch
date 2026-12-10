@@ -1,0 +1,304 @@
+--- a/mod/src/Entry.cs
++++ b/mod/src/Entry.cs
+@@ -37,7 +37,7 @@
+             // Logs, decision logs, frame dumps, and Workshop-safe configs live outside the game's save directory.
+             string? envLogDir = System.Environment.GetEnvironmentVariable("SPIRE_ADVISOR_LOG_DIR");
+             string dataDir = string.IsNullOrEmpty(envLogDir)
+-                ? Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "SpireAdvisor")
++                ? ProjectSettings.GlobalizePath("user://SpireAdvisor")
+                 : envLogDir;
+             Log.Open(dataDir);
+
+@@ -112,7 +112,7 @@
+             await game.GameStartupComplete;
+             string version = ReleaseInfoManager.Instance?.ReleaseInfo?.Version ?? "unknown";
+             Labels.Detect(Config.Language);
+-            FrameSource frames = new FrameSource(Path.Combine(ModDir, "vocab"), version);
++            FrameSource frames = new FrameSource(SpireAdvisor.Net.AdvisorClient.Resources, version);
+             Log.Info($"vocabulary 0x{frames.VocabHash:X8} catalog 0x{unchecked((uint)frames.CatalogHash):X8} for game {version}; language {(Labels.Chinese ? "zh" : "en")}; moddedModels={frames.ModdedModelCount}");
+             tree ??= (SceneTree)Engine.GetMainLoop();
+             string lang = LocManager.Instance?.Language ?? "";
+@@ -121,11 +121,11 @@
+             Loop = new AdvisorLoop(Config, configPath, frames, tree.Root);
+             Loop.Assist = Assist.Apply;
+             tree.Connect(SceneTree.SignalName.ProcessFrame, Callable.From(Loop.OnFrame));
+-            Log.Info("advisor started");
++            Log.Info("advisor started"); GD.Print("SpireAdvisor: game HUD attached.");
+         }
+         catch (Exception e)
+         {
+-            Log.Error("start failed: " + e);
++            Log.Error("start failed: " + e); GD.PushError("SpireAdvisor startup: " + e);
+             ShowStartupErrorBanner(tree ?? Engine.GetMainLoop() as SceneTree, e);
+         }
+     }
+--- a/mod/src/Advisor/Advisor.cs
++++ b/mod/src/Advisor/Advisor.cs
+@@ -96,8 +96,7 @@
+         _assistKey = ParseKeyOrDefault(cfg.AssistKey, Key.F9);
+         _autoplayKey = ParseKeyOrDefault(cfg.AutoplayKey, Key.F10);
+         _settingsKey = ParseKeyOrDefault(cfg.SettingsKey, Key.F11);
+-        _hud = new Hud(root, cfg.HudScale, new Vector2(cfg.HudX, cfg.HudY), cfg.StartVisible, cfg.StartDetailed);
+-        _hud.SetKeysHint(cfg.DetailKey, cfg.ToggleKey, cfg.SettingsKey);
++        _hud = new Hud(cfg.StartVisible, cfg.StartDetailed);
+         _marks = new Highlighter(root, cfg.HudScale) { Enabled = cfg.HighlightEnabled };
+         _settings = new SettingsPanel(
+             root,
+@@ -123,13 +122,6 @@
+             RefreshBackgroundGuard();
+             Render();
+         };
+-        _hud.OpenSettings = () => _settings.Toggle();
+-        _hud.Moved = p =>
+-        {
+-            _cfg.HudX = p.X;
+-            _cfg.HudY = p.Y;
+-            _cfg.Save(_configPath);
+-        };
+     }
+
+     private void RefreshBackgroundGuard()
+@@ -156,6 +148,8 @@
+             }
+             double now = _clock.Elapsed.TotalMilliseconds;
+             Keys();
++            _settings.Tick(now);
++            _hud.Flush(_settings.Visible, _marks.Enabled, _cfg.AssistClickEnabled, _autoPlay.Enabled);
+             CheckReconnect();
+             PollReply();
+             RefreshMarks(now);
+@@ -166,8 +160,9 @@
+                 _nextScan = now + _cfg.ScanIntervalMs;
+                 Step(now);
+             }
+-            _settings.Tick(now);
++
+             _autoPlay.Tick(this, now, suppressHoverClear: _settings.Visible);
++            _hud.Flush(_settings.Visible, _marks.Enabled, _cfg.AssistClickEnabled, _autoPlay.Enabled);
+             _lastError = "";
+         }
+         catch (Exception e)
+@@ -203,6 +198,8 @@
+
+     private void Keys()
+     {
++        int touch = Hud.advisor_hud_command();
++        if (touch != 0) GD.Print("SpireAdvisor: touch control ", touch);
+         bool h = Input.IsKeyPressed(_highlightKey);
+         bool d = Input.IsKeyPressed(_detailKey);
+         bool t = Input.IsKeyPressed(_toggleKey);
+@@ -211,7 +208,7 @@
+         bool st = Input.IsKeyPressed(_settingsKey);
+         bool esc = Input.IsKeyPressed(Key.Escape);
+
+-        if (h && !_highlightDown)
++        if ((h && !_highlightDown) || touch == 3)
+         {
+             _marks.Enabled = !_marks.Enabled;
+             _cfg.HighlightEnabled = _marks.Enabled;
+@@ -220,21 +217,21 @@
+             _settings.RefreshFromConfig();
+             Render();
+         }
+-        if (t && !_toggleDown)
++        if ((t && !_toggleDown) || touch == 1)
+         {
+             _hud.Toggle();
+             Render();
+         }
+-        if (d && !_detailDown)
++        if ((d && !_detailDown) || touch == 2)
+         {
+             _hud.ToggleDetail();
+             Render();
+         }
+-        if (a && !_assistDown && _cfg.AssistClickEnabled)
++        if (((a && !_assistDown) || touch == 5) && _cfg.AssistClickEnabled)
+         {
+             AssistTop();
+         }
+-        if (ap && !_autoplayDown)
++        if ((ap && !_autoplayDown) || touch == 6)
+         {
+             _autoPlay.Enabled = !_autoPlay.Enabled;
+             _autoPlay.ResetPending();
+@@ -243,7 +240,7 @@
+             _settings.RefreshFromConfig();
+             Render();
+         }
+-        if (st && !_settingsDown)
++        if ((st && !_settingsDown) || touch == 4)
+         {
+             _settings.Toggle();
+         }
+@@ -553,7 +550,7 @@
+     {
+         if (!_client.Connected)
+         {
+-            _hud.SetStatus((Labels.Chinese ? "未连接推理服务（自动重连中）" : "inference server not connected (retrying) ") + _cfg.ServerHost + ":" + _cfg.ServerPort);
++            _hud.SetStatus(_client.Status);
+             return;
+         }
+         _hud.SetStatus(busy);
+--- a/mod/src/Ui/SettingsPanel.cs
++++ b/mod/src/Ui/SettingsPanel.cs
+@@ -11,7 +11,7 @@
+ /// Exposes every timing/delay parameter with slider + step buttons, speed presets, quick toggles,
+ /// live immediate application, debounced persistence to SpireAdvisor.config.json, and Reset Defaults.
+ /// </summary>
+-public sealed class SettingsPanel
++public sealed partial class SettingsPanel
+ {
+     private readonly Config _cfg;
+     private readonly string _configPath;
+@@ -38,7 +38,7 @@
+     /// <summary>Invoked immediately whenever any setting changes so AutoPlay, Highlighter, and BackgroundGuard apply live.</summary>
+     public Action? Changed;
+
+-    public bool Visible => _layer.Visible;
++    public bool Visible => formVisible;
+
+     public SettingsPanel(
+         Node parent,
+@@ -71,7 +71,7 @@
+             ShadowColor = new Color(0f, 0f, 0f, 0.65f),
+             ShadowSize = (int)(16 * _scale),
+         };
+-        box.SetBorderWidthAll(Math.Max(1, (int)(2 * _scale)));
++        box.SetBorderWidthAll(Math.Max(1, (int)Math.Round(_scale)));
+         box.SetCornerRadiusAll((int)(12 * _scale));
+         box.SetContentMarginAll(14 * _scale);
+         _panel.AddThemeStyleboxOverride("panel", box);
+@@ -293,6 +293,7 @@
+
+         Button resetBtn = MakeButton(foot, zh ? "恢复默认" : "Reset Defaults", 13, new Color(Hud.Bad, 0.14f), new Color(Hud.Bad, 0.55f), Hud.Cream);
+         resetBtn.Pressed += ResetDefaults;
++        NativeField("button", resetBtn.Text, edit: _ => ResetDefaults());
+
+         Button closeBtn = MakeButton(foot, zh ? "关闭" : "Close", 13, new Color(Hud.Gold, 0.18f), new Color(Hud.Gold, 0.80f), Hud.Gold);
+         closeBtn.CustomMinimumSize = new Vector2(76 * _scale, 0);
+@@ -303,7 +304,7 @@
+     }
+
+     private static string DefaultStatusText() =>
+-        Labels.Chinese ? "拖动面板顶部可移动 · 所有修改实时生效并自动保存" : "Drag panel to move · Changes apply live & auto-save";
++        Labels.Chinese ? "修改会立即生效并自动保存" : "Changes apply immediately and save automatically";
+
+     public void Toggle()
+     {
+@@ -314,19 +315,21 @@
+     public void Show()
+     {
+         RefreshFromConfig();
+-        FitToViewport();
+-        _layer.Visible = true;
++        formVisible = true;
++        formDirty = true;
++        SyncNativeForm();
+     }
+
+     public void Hide()
+     {
+         FlushSaveNow();
+-        _layer.Visible = false;
++        formVisible = false;
+         _dragging = false;
+     }
+
+     public void RefreshFromConfig()
+     {
++        formDirty = true;
+         _suppressCallbacks = true;
+         try
+         {
+@@ -344,6 +347,7 @@
+     public void Tick(double nowMs)
+     {
+         _lastTickMs = nowMs;
++        SyncNativeForm();
+         if (_saveDirty && nowMs >= _saveDueMs)
+         {
+             FlushSaveNow();
+@@ -351,6 +355,7 @@
+         if (_savedToastUntilMs > 0 && nowMs >= _savedToastUntilMs)
+         {
+             _savedToastUntilMs = 0;
++            formDirty = true;
+             _statusLabel.Text = DefaultStatusText();
+             _statusLabel.AddThemeColorOverride("font_color", Hud.Muted);
+         }
+@@ -402,6 +407,7 @@
+     {
+         Button b = MakeButton(parent, label, 12, new Color(Hud.Gold, 0.10f), new Color(Hud.Gold, 0.45f), Hud.Cream);
+         b.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
++        NativeField("button", label, edit: _ => b.EmitSignal(BaseButton.SignalName.Pressed));
+         b.Pressed += () =>
+         {
+             _cfg.AutoplayDelayCombatCardMs = combat;
+@@ -424,6 +430,8 @@
+         Button b = MakeButton(parent, label, 12, new Color(1f, 1f, 1f, 0.06f), new Color(Hud.Gold, 0.35f), Hud.Cream);
+         b.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+
++        NativeField("toggle", label, () => new System.Text.Json.Nodes.JsonObject { ["on"] = getter() },
++            v => { setter(v != 0); RefreshFromConfig(); });
+         StyleBoxFlat onNormal = MakeStyle(new Color(Hud.Good, 0.20f), new Color(Hud.Good, 0.80f), 6, 8, 4);
+         StyleBoxFlat onHover = MakeStyle(new Color(Hud.Good, 0.30f), Hud.Good, 6, 8, 4);
+         StyleBoxFlat offNormal = MakeStyle(new Color(1f, 1f, 1f, 0.05f), new Color(Hud.GoldDim, 0.45f), 6, 8, 4);
+@@ -458,6 +466,9 @@
+         Action<int> setIndex,
+         Func<int, string> formatIndex)
+     {
++        NativeField("cycle", label, () => new System.Text.Json.Nodes.JsonObject {
++            ["value"] = getIndex(), ["max"] = count - 1, ["display"] = formatIndex(getIndex()) },
++            idx => { setIndex(Math.Clamp(idx, 0, count - 1)); RefreshFromConfig(); });
+         HBoxContainer wrap = new HBoxContainer
+         {
+             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+@@ -592,6 +603,9 @@
+                 FlushSaveNow();
+             }
+         };
++        NativeField("timer", label, () => new System.Text.Json.Nodes.JsonObject {
++            ["min"] = minMs, ["max"] = Math.Max(sliderMaxMs, getter()), ["limit"] = hardMaxMs, ["step"] = stepMs,
++            ["value"] = getter(), ["display"] = FormatMs(getter(), zeroLabel) }, value => Apply(value, immediateSave: true));
+         minus.Pressed += () => Apply(getter() - stepMs, immediateSave: true);
+         plus.Pressed += () => Apply(getter() + stepMs, immediateSave: true);
+
+@@ -629,6 +643,7 @@
+
+     private void NotifyChanged(bool immediateSave)
+     {
++        formDirty = true;
+         Changed?.Invoke();
+         if (immediateSave)
+         {
+@@ -667,6 +682,7 @@
+
+     private void AddSectionHeader(Control parent, string text)
+     {
++        NativeField("section", text);
+         HBoxContainer h = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+         h.AddThemeConstantOverride("separation", (int)(8 * _scale));
+         parent.AddChild(h);
+@@ -697,10 +713,10 @@
+         {
+             l.AddThemeFontOverride("font", font);
+         }
+-        l.AddThemeFontSizeOverride("font_size", Math.Max(10, (int)(size * _scale)));
++        l.AddThemeFontSizeOverride("font_size", Math.Max(15, (int)Math.Round((size + 3) * _scale)));
+         l.AddThemeColorOverride("font_color", color);
+         l.AddThemeColorOverride("font_outline_color", new Color(0f, 0f, 0f, 0.85f));
+-        l.AddThemeConstantOverride("outline_size", Math.Max(1, (int)(2 * _scale)));
++        l.AddThemeConstantOverride("outline_size", Math.Max(1, (int)Math.Round(_scale)));
+         parent.AddChild(l);
+         return l;
+     }
+@@ -730,7 +746,7 @@
+         {
+             b.AddThemeFontOverride("font", Hud.BodyFont);
+         }
+-        b.AddThemeFontSizeOverride("font_size", Math.Max(10, (int)(size * _scale)));
++        b.AddThemeFontSizeOverride("font_size", Math.Max(15, (int)Math.Round((size + 3) * _scale)));
+         b.AddThemeColorOverride("font_color", textColor);
+         b.AddThemeColorOverride("font_hover_color", Hud.Cream);
+         b.AddThemeColorOverride("font_pressed_color", Hud.Gold);

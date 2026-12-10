@@ -1,0 +1,157 @@
+# SpireAdvisor for iOS
+
+[简体中文](README.md) · English
+
+This port brings YuuLuo’s SpireAdvisor game assistant and SpireNet character models into STS2 Mobile, the launcher developed by Michael Farrelly (MikeMikerson). You can see advice for your current Slay the Spire 2 run directly in the game on iPhone or iPad. [SpireAdvisor](https://github.com/YuuLuo/spire-advisor) · [SpireNet](https://github.com/YuuLuo/spirenet) · [STS2 Mobile](https://github.com/MikeMikerson/sts2-ios-launcher-public) · [Credits and licenses](#credits)
+
+**Install with an AI assistant**　[Windows prompt](docs/install/windows.en.md#ai) · [Mac prompt](docs/install/mac.en.md#ai)
+
+| iPad gameplay · advice and touch controls | Full settings · presets and switches |
+| --- | --- |
+| [![In combat, the advisor ranks actions and highlights the recommended card](docs/images/ipad-combat.jpg)](docs/images/ipad-combat.jpg) | [![Native iPad settings with speed presets, auto-play and single-step assist](docs/images/ipad-settings.jpg)](docs/images/ipad-settings.jpg) |
+
+**Combat with the panel collapsed.** Tap the small “AI” button at the upper-right edge to reopen the advisor.
+
+[![An iPad battle with the advice panel hidden and the AI button at the right edge](docs/images/ipad-collapsed.jpg)](docs/images/ipad-collapsed.jpg)
+
+**What changed for iOS?**
+
+- **On-device inference.** The game process loads the model for your character when you enter a single-player run. Once initial game setup finishes, you can disconnect the computer and get advice offline.
+- **Native touch interface.** The advice panel and full settings use system fonts and controls. When you resize an iPad window, the settings and their touch targets move together.
+- **Touch and keyboard controls.** Tap “−” to hide the panel and “AI” at the screen edge to bring it back. Touch controls give you access to detailed advice, single-step assist, auto-play and full settings. F6–F11 still work with a hardware keyboard.
+
+| Component | Compatibility |
+| --- | --- |
+| Game | Steam `public-beta` v0.114.0 dated 2026-11-25, build `26909018` |
+| Launcher | STS2 Mobile v1.4.0, arm64, minimum iOS / iPadOS 17.0 |
+| Single-player characters | Ironclad, Silent, Defect, Regent, Necrobinder and Fool |
+
+<details>
+<summary>Devices and test coverage</summary>
+
+| Device | Verified on this device |
+| --- | --- |
+| M1 iPad Pro (hardware) | Reached the game menu, loaded the AI panel and passed reference decisions for all six characters. An earlier build also returned live Ironclad advice. |
+| iPhone 17 Pro (hardware, iOS 27.3) | v0.1.0 reached the game menu and loaded the AI panel. All six character reference decisions passed on the phone. |
+| iPhone 17 Pro (simulator) | Inference for six characters, touch controls, and settings layout and touch targets at four window sizes. |
+
+Individual live battles for every character on the six-model build remain untested. Memory requirements and gameplay on other devices still need testing.
+
+</details>
+
+<a name="ai-install"></a>
+<a name="windows"></a>
+<a name="mac"></a>
+
+## 1. Install the prebuilt release
+
+Choose the computer you will use for installation. Each platform guide opens with a ready-to-copy AI prompt.
+
+| My computer | AI-assisted setup | Manual setup |
+| --- | --- | --- |
+| **Windows** | [Install with an AI assistant](docs/install/windows.en.md#ai) | [Install manually](docs/install/windows.en.md#manual) |
+| **Mac** | [Install with an AI assistant](docs/install/mac.en.md#ai) | [Install manually](docs/install/mac.en.md#manual) |
+
+<a name="first-launch"></a>
+
+### Finish installation on the iPhone or iPad
+
+1. If prompted, enable **Settings → Privacy & Security → Developer Mode**, restart and confirm. If iOS reports an untrusted developer when you open the app, trust your own developer account in **Settings → General → VPN & Device Management**.
+2. Open **STS2 Mobile**, sign in to the Steam account that owns the game, select `public-beta` and confirm v0.114.0 (build `26909018`). Stay online until the initial game download and preparation finish.
+3. Save `SpireAdvisor-Mod.zip` in Files on the device. In the launcher, open **Mods → Import from Files**, select the ZIP, tap **Add code mod** and enable **SpireAdvisor**. Reopen as prompted and tap **Play**. The screen may stay black for about 30 seconds while the game loads. Leave the app open until the main menu appears. Load times vary by device.
+4. Disconnect USB and enter a single-player battle. Play a card and check that the recommendations update for the new hand. Tap **AI** at the screen edge to restore a collapsed panel.
+
+For Quick Restart 2, install it and BaseLib from **Mods → Browse Steam Workshop** and enable the BaseLib Compatibility Helper as well. [BaseLib](https://steamcommunity.com/sharedfiles/filedetails/?id=3737335127) · [Quick Restart 2](https://steamcommunity.com/sharedfiles/filedetails/?id=3737322022)
+
+<a name="source"></a>
+
+## 2. Build from source on a Mac
+
+The native bridge is built with Xcode’s iOS SDK. Players with a Windows PC can install the prebuilt release directly. [Windows installation](docs/install/windows.en.md)
+
+### Build with an AI assistant
+
+```text
+Clone https://github.com/suohongliu-s/spire-advisor-ios-public and follow the English README’s source build guide on my Mac.
+Confirm my local Steam installation is public-beta v0.114.0, build 26909018.
+Use the pinned launcher, UI, encoder, six SpireNet v2.1 weights and iOS dependencies.
+Generate references from my own game, run build_models.py, build_mod.py and package_assets.py, and check all six model comparisons.
+Sideload the IPA with my signing identity and install the matching mod ZIP.
+When upgrading, retain saves, mods, Bundle ID and signing team.
+Keep game files, saves, signing material and account data local.
+Check a real decision after disconnecting the computer.
+Distinguish reference tests, device observations and untested cases in the final report.
+```
+
+### Manual build
+
+Use a Mac with Xcode and the iOS SDK, Git, GitHub CLI, .NET 9 SDK and Python 3.13. Clone this repository and run the commands from its root. Create a fresh build directory outside the checkout and set `BUILD` to its absolute path. Set `GAME_LIBS` to the directory containing `sts2.dll` in your own v0.114.0 installation.
+
+Download these four upstream inputs. Set `LAUNCHER_APP` to the extracted v1.4.0 IPA’s `Payload/FullGame.app`, `PYTHON_XCFRAMEWORK` to `Python.xcframework` in the extracted iOS support archive, and `NUMPY_WHEEL` to the cp313 wheel ending in `arm64_iphoneos.whl`. Set `ORT_XCFRAMEWORK` to the framework extracted from `runtimes/ios/native/onnxruntime.xcframework.zip` inside the NuGet package. [STS2 Mobile v1.4.0](https://github.com/MikeMikerson/sts2-ios-launcher-public/releases/tag/v1.4.0) · [Python 3.13-b18](https://github.com/beeware/Python-Apple-support/releases/tag/3.13-b18) · [NumPy 2.5.2.post1](https://anaconda.org/beeware/numpy/files) · [ONNX Runtime 1.23.2](https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime/1.23.2)
+
+```sh
+python3.13 -m venv "$BUILD/venv"
+. "$BUILD/venv/bin/activate"
+python -m pip install torch==2.9.1 numpy==2.3.5 onnx==1.23.2 onnxruntime==1.32.0
+git clone https://github.com/YuuLuo/spire-advisor "$BUILD/ui"
+git -C "$BUILD/ui" checkout 021bec18de91fad3dd4b87227a0417c9310ffe9e
+git clone https://github.com/YuuLuo/spire-advisor "$BUILD/encoder"
+git -C "$BUILD/encoder" checkout 3c6c5f5646283cf95073fc73f9b2ef6da147a993
+gh release download v2.1 -R YuuLuo/spirenet -p '*.pt' -D "$BUILD/weights"
+python tools/build_models.py "$BUILD/encoder" "$BUILD/weights" "$BUILD/Advisor"
+mkdir -p "$BUILD/refs"
+cp "$GAME_LIBS/GodotSharp.dll" "$GAME_LIBS/0Harmony.dll" "$BUILD/refs/"
+dotnet run --project tools/PublicRefs -- "$GAME_LIBS/sts2.dll" "$BUILD/refs/sts2.publicized.dll"
+python tools/build_mod.py "$BUILD/ui" "$BUILD/encoder" "$BUILD/refs" "$BUILD/SpireAdvisor-Mod.zip"
+python mobile/package_assets.py --launcher "$LAUNCHER_APP" --python "$PYTHON_XCFRAMEWORK" \
+  --wheel "$NUMPY_WHEEL" --ort "$ORT_XCFRAMEWORK" --bundle "$BUILD/Advisor" --output "$BUILD/Payload/FullGame.app"
+(cd "$BUILD" && /usr/bin/zip -qry SpireAdvisor-iOS-unsigned.ipa Payload)
+```
+
+The scripts verify the six checkpoint hashes, compare each ONNX graph with its PyTorch model, and generate vocabulary, encoder settings and reference observations. Sign and install the generated IPA using Sideloadly, then import your newly built mod ZIP on the device and check a live battle. [Mac sideloading steps](docs/install/mac.en.md#manual) · [Device setup and mod import](#first-launch)
+
+<a name="after-install"></a>
+
+## After installation
+
+| Situation | What to do |
+| --- | --- |
+| Playing day to day | Disconnect the computer once the initial game setup finishes. Inference runs on the device for all six characters, including offline. |
+| Renewing a free Apple ID signature | The signature lasts 7 days. If it expires, reinstall the same IPA over the existing app with the original Apple ID and Bundle ID using Sideloadly. Keep the app installed to preserve local saves. |
+| Automatic refresh over Wi-Fi | Pair once over USB and enable automatic refresh in Sideloadly. The computer’s refresh service must be running and the device on the same Wi-Fi for renewal. Enable Wi-Fi sync in Finder on Mac. Windows may need Bonjour. |
+| Upgrading this project | Export saves, then get both ZIPs from the same new release. Install the updated IPA over the app with the original signing team and Bundle ID, import the matching mod ZIP and confirm it is enabled. |
+| A new Steam Beta | Check the compatibility table above. A successful retest can be recorded there. Launcher or AI updates depend on what changed. |
+
+A signature renewal keeps existing game resources and saves when installed in place. If you only own an iPhone or iPad, this guide still requires access to a computer for first installation. [Sideloadly refresh FAQ](https://sideloadly.io/) · [Upstream renewal and save guidance](https://github.com/MikeMikerson/sts2-ios-launcher-public#install-without-a-mac-windows)
+
+### Game compatibility and download errors
+
+Recheck compatibility for each new game build. If the existing launcher, mod and models pass on that build, updating the compatibility table is enough. Changes to game resource hashes can require a launcher profile update. Game API changes can require a new managed mod. Changes to characters, vocabulary, observations or actions may require an updated encoder or model. Export a save backup before upgrading. A newer Steam `public-beta` becomes a supported build after verification.
+
+If the launcher shows `InvalidOperationException`, check its startup log. For the specific message `Steam offered no content server this app may use`, you can stage the same build from your owned Mac installation with `python3 tools/stage_steam_beta.py LAUNCHER_SOURCE GAME_APP APPMANIFEST NEW_GAME_FOLDER`. The tool verifies the Steam manifest and game inputs. For a fresh installation with no game data, transfer the resulting directory to the launcher's `Documents/game` and reopen the app. The staging tool is pinned to the build in the table. [Staging script](tools/stage_steam_beta.py)
+
+## Touch and hardware keyboard
+
+| Action | Touch | Default key |
+| --- | --- | --- |
+| Toggle highlights | Controls menu → Highlights | F6 |
+| Show action scores | Controls menu → Details | F7 |
+| Hide or restore the panel | Tap “−”, then tap “AI” at the screen edge to reopen | F8 |
+| Execute the top action | Enable single-step assist in Settings, then tap the top-action button | F9 |
+| Start or stop auto-play | Tap the auto-play or stop button | F10 |
+| Open or close all settings | Tap Settings or Close | F11, or Esc to close |
+
+The panel and settings use native text and controls. Drag to dock the panel. Resizing the game window also resizes the form and its touch targets. Manual play is the default. BaseLib v3.4.9 and Quick Restart 2 v2.0.0 initialized on the test iPad. Quick Restart re-enters the current room. An optional cold-start optimization targets this specific BaseLib DLL. [BaseLib optimization tool](tools/BatchBaseLib)
+
+<a name="credits-and-distribution"></a>
+<a name="credits"></a>
+
+## Credits and licenses
+
+The original iOS integration, touch interface and installation scripts in this project use the MIT License. The third-party notices describe the terms and scope for upstream code, model weights and launcher components. [Project license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+- **YuuLuo** developed the game-state encoder, action recommendations and auto-play logic, and released the trained character models. Thank you for sharing the code and models that power the advisor on iOS. This port uses SpireAdvisor v1.3.0 UI logic, v1.6.0 encoding and model code, and SpireNet v2.1 weights. Both projects publish their source code under MIT. [SpireAdvisor](https://github.com/YuuLuo/spire-advisor) · [SpireNet v2.1](https://github.com/YuuLuo/spirenet/releases/tag/v2.1) · [SpireAdvisor MIT](https://github.com/YuuLuo/spire-advisor/blob/3c6c5f5646283cf95073fc73f9b2ef6da147a993/LICENSE) · [SpireNet MIT](https://github.com/YuuLuo/spirenet/blob/v2.1/LICENSE)
+- **Michael Farrelly (MikeMikerson)** developed STS2 Mobile. Thank you for the iOS game runtime, Steam ownership checks and mod importer. The launcher source uses the MIT license. Its third-party notices describe the terms for bundled components. [STS2 Mobile](https://github.com/MikeMikerson/sts2-ios-launcher-public) · [MIT](https://github.com/MikeMikerson/sts2-ios-launcher-public/blob/6cf3ad57ee247f33e25704c671e8a11ece3bcd54/LICENSE) · [Third-party notices](https://github.com/MikeMikerson/sts2-ios-launcher-public/blob/6cf3ad57ee247f33e25704c671e8a11ece3bcd54/THIRD_PARTY_NOTICES.md)
+- **Mega Crit** developed Slay the Spire 2. Each player obtains the game through their own Steam account. Game artwork shown in the device screenshots belongs to Mega Crit and the respective rights holders.
+
+**Release contents.** The installer downloads the launcher from its publisher and assembles the full IPA on the player’s computer. Release files exclude the commercial game, signing identities, saves and credentials.
