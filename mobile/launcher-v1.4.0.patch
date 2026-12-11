@@ -1,0 +1,41 @@
+diff --git a/src/STS2Mobile.GamePatcher/StartupPatches.cs b/src/STS2Mobile.GamePatcher/StartupPatches.cs
+index cd8dd77..f807423 100644
+--- a/src/STS2Mobile.GamePatcher/StartupPatches.cs
++++ b/src/STS2Mobile.GamePatcher/StartupPatches.cs
+@@ -46,14 +46,29 @@ internal static class StartupPatches
+             })),
+         new("Links stay inside the app", true, patch =>
+         {
+-            var methods = new[] { "MegaCrit.Sts2.Core.Platform.Steam.SteamPlatformUtilStrategy", "MegaCrit.Sts2.Core.Platform.Null.NullPlatformUtilStrategy" }
+-                .Select(type => patch.Method(type, "OpenUrl")).ToArray();
+-            foreach (var method in methods)
+-                patch.Replace(method, "Disable external browser escape until guarded presentation is available.", il =>
++            foreach (string type in new[] { "MegaCrit.Sts2.Core.Platform.Steam.SteamPlatformUtilStrategy", "MegaCrit.Sts2.Core.Platform.Null.NullPlatformUtilStrategy" })
++            {
++                var method = patch.Method(type, "OpenUrl", "MegaCrit.Sts2.Core.Platform.IPlatformUtilStrategy.OpenUrl");
++                if (method.Parameters.Count == 1 && method.Parameters[0].ParameterType.FullName == "MegaCrit.Sts2.Core.Platform.WebLink"
++                    && method.ReturnType.FullName == "System.Boolean")
+                 {
+-                    il.Emit(OpCodes.Ldarg_1);
+-                    CallAdapter(il, patch.Adapter("RuntimeServices", "RejectExternalLink"));
+-                });
++                    patch.Replace(method, "Decline external links on iOS.", il =>
++                    {
++                        il.Emit(OpCodes.Ldc_I4_0);
++                        il.Emit(OpCodes.Ret);
++                    });
++                }
++                else if (method.Parameters.Count == 1 && method.Parameters[0].ParameterType.FullName == "System.String"
++                         && method.ReturnType.FullName == "System.Void")
++                {
++                    patch.Replace(method, "Keep external links inside the app.", il =>
++                    {
++                        il.Emit(OpCodes.Ldarg_1);
++                        CallAdapter(il, patch.Adapter("RuntimeServices", "RejectExternalLink"));
++                    });
++                }
++                else throw new InvalidOperationException("Unsupported external-link method signature: " + method.FullName);
++            }
+         }),
+         new("No desktop system report", true, patch =>
+             patch.Complete(patch.Method("MegaCrit.Sts2.Core.Debug.OsDebugInfo", "LogSystemInfo"), "Desktop system report queries the engine from a worker thread; not used on iOS.")),
