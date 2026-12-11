@@ -63,9 +63,6 @@ func resolveRelease(ctx context.Context, a asset) (string, error) {
 		return a.URL, nil
 	}
 	endpoint := a.URL
-	if a.Name == weightsName {
-		endpoint = "https://api.github.com/repos/YuuLuo/spirenet/releases/assets/812216091"
-	}
 	c := &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	req, e := http.NewRequestWithContext(ctx, "GET", endpoint, nil)
 	if e != nil {
@@ -85,10 +82,7 @@ func resolveRelease(ctx context.Context, a asset) (string, error) {
 		}
 		return dest.String(), nil
 	}
-	if r.StatusCode == 200 && endpoint == a.URL {
-		return a.URL, nil
-	}
-	if r.StatusCode == 200 && endpoint != a.URL {
+	if r.StatusCode == 200 {
 		return a.URL, nil
 	}
 	return "", fmt.Errorf("%s: HTTP %d", a.Name, r.StatusCode)
