@@ -51,3 +51,7 @@
 !/docs/images/iphone-controls.jpg
 !/docs/images/iphone-settings.jpg
 !/tools/local_models.py
+!/mobile/launcher-v1.4.0.patch
+!/.github/
+!/.github/workflows/
+!/.github/workflows/launcher.yml
