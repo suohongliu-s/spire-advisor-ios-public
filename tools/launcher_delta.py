@@ -35,7 +35,7 @@ def build(original, rebuilt, output):
         subprocess.run(["zstd", "-6", "--patch-from", str(base), str(target), "-o", str(patch)], check=True)
         # Check the delta before the build artifact leaves CI.
         verified = root / "verified"
-        subprocess.run(["zstd", "-d", "--patch-from", str(base), str(patch), "-o", str(verified)], check=True)
+        subprocess.run(["zstd", "-d", "--long=30", "--patch-from", str(base), str(patch), "-o", str(verified)], check=True)
         target_hash = sha256(target)
         if sha256(verified) != target_hash:
             raise ValueError("Launcher delta failed reconstruction")
@@ -52,7 +52,7 @@ def apply(original, patch_dir, output):
     if sha256(original) != info["original_sha256"] or sha256(patch) != info["patch_sha256"]:
         raise ValueError("Incorrect launcher or damaged delta")
     dictionary = zstandard.ZstdCompressionDict(original.read_bytes(), dict_type=zstandard.DICT_TYPE_RAWCONTENT)
-    decoder = zstandard.ZstdDecompressor(dict_data=dictionary, max_window_size=2**20)
+    decoder = zstandard.ZstdDecompressor(dict_data=dictionary, max_window_size=2**30)
     with patch.open("rb") as src, decoder.stream_reader(src) as stream, output.open("xb") as dst:
         shutil.copyfileobj(stream, dst)
     if output.stat().st_size != info["target_size"] or sha256(output) != info["target_sha256"]:
