@@ -25,4 +25,4 @@ Help me install SpireAdvisor for Steam v0.115.0 (27301894) on my iPhone or iPad 
 
 For an existing installation, export saves first and keep the same signing team and bundle identifier.
 
-The assistant is ad-hoc signed and not notarized by Apple.
+The assistant is ad-hoc signed and not notarized by Apple. If macOS cannot verify the developer on first launch, check that the ZIP came from this project’s release. Then go to **System Settings → Privacy & Security**, find the assistant and select **Open Anyway**. [Apple’s instructions](https://support.apple.com/en-us/102445)
