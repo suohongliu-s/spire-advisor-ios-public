@@ -55,3 +55,4 @@
 !/.github/
 !/.github/workflows/
 !/.github/workflows/launcher.yml
+!/tools/launcher_delta.py
