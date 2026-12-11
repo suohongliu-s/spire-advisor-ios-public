@@ -53,7 +53,8 @@ jobs:
       - name: Make and verify the game-host delta
         run: |
           curl --fail --location --retry 3 --output upstream.ipa https://github.com/MikeMikerson/sts2-ios-launcher-public/releases/download/v1.4.0/STS2Mobile-1.4.0.ipa
-          python3 tools/launcher_delta.py build upstream.ipa launcher/analysis/full-game-mono/FullGame.ipa delta
+          command -v zstd || brew install zstd
+          launcher/tools/python/bin/python3 tools/launcher_delta.py build upstream.ipa launcher/analysis/full-game-mono/FullGame.ipa delta
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: launcher-v0.115.0-delta
