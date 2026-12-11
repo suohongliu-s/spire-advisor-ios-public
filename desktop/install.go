@@ -55,11 +55,19 @@ func valid(path string, a asset) bool {
 var client = &http.Client{Timeout: 4 * time.Minute}
 
 func fetchPart(ctx context.Context, file *os.File, a asset, start, end int64, partial bool) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	const idle = 35 * time.Second
+	timer := time.AfterFunc(idle, cancel)
+	defer timer.Stop()
 	req, e := http.NewRequestWithContext(ctx, "GET", a.URL, nil)
 	if e != nil {
 		return e
 	}
 	if partial {
+		q := req.URL.Query()
+		q.Set("part", fmt.Sprint(start))
+		req.URL.RawQuery = q.Encode()
 		req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", start, end))
 	}
 	req.Header.Set("User-Agent", "SpireAdvisor-Installer/1.0")
@@ -75,9 +83,19 @@ func fetchPart(ctx context.Context, file *os.File, a asset, start, end int64, pa
 	} else if r.StatusCode != 200 {
 		return fmt.Errorf("HTTP %d", r.StatusCode)
 	}
-	n, e := io.CopyN(io.NewOffsetWriter(file, start), r.Body, end-start+1)
-	if e != nil || n != end-start+1 {
-		return fmt.Errorf("incomplete download (%d bytes): %v", n, e)
+	dest := io.NewOffsetWriter(file, start)
+	remaining := end - start + 1
+	buf := make([]byte, 64<<10)
+	for remaining > 0 {
+		n, err := io.ReadFull(r.Body, buf[:min(int64(len(buf)), remaining)])
+		if err != nil {
+			return fmt.Errorf("incomplete download: %w", err)
+		}
+		if _, err = dest.Write(buf[:n]); err != nil {
+			return err
+		}
+		remaining -= int64(n)
+		timer.Reset(idle)
 	}
 	return nil
 }
@@ -101,7 +119,7 @@ func fetch(ctx context.Context, cache string, a asset, progress func(int64)) (st
 		if e = file.Truncate(0); e != nil {
 			return "", e
 		}
-		if a.Size > 64<<20 && attempt != 1 {
+		if a.Size > 12<<20 && attempt != 1 {
 			jobCtx, cancel := context.WithCancel(ctx)
 			var wg sync.WaitGroup
 			var mu sync.Mutex
@@ -114,7 +132,13 @@ func fetch(ctx context.Context, cache string, a asset, progress func(int64)) (st
 					defer wg.Done()
 					for start := range tasks {
 						end := min(start+chunk, a.Size) - 1
-						err := fetchPart(jobCtx, file, a, start, end, true)
+						var err error
+						for retry := 0; retry < 3 && jobCtx.Err() == nil; retry++ {
+							err = fetchPart(jobCtx, file, a, start, end, true)
+							if err == nil {
+								break
+							}
+						}
 						mu.Lock()
 						if err != nil {
 							if problem == nil {
@@ -172,6 +196,9 @@ func assemble(cache, outputRoot string, tell report) (string, error) {
 		stage := 1
 		if a.Name == weightsName {
 			stage = 2
+		}
+		if a.Name == pythonAsset().Name {
+			stage = 3
 		}
 		tell(stage, a.Name)
 		path, err := fetch(context.Background(), cache, a, func(n int64) { tell(stage, fmt.Sprintf("%s · %d%%", a.Name, n*100/a.Size)) })
@@ -262,7 +289,7 @@ func checkIPA(file string) error {
 		required["Advisor/"+r+".onnx"] = false
 	}
 	for _, f := range z.File {
-		if f.UncompressedSize64 > 0 {
+		if strings.HasPrefix(f.Name, "Payload/FullGame.app/") && f.UncompressedSize64 > 0 {
 			delete(required, strings.TrimPrefix(f.Name, "Payload/FullGame.app/"))
 		}
 	}
