@@ -4,6 +4,8 @@
 
 This port brings YuuLuo’s SpireAdvisor game assistant and SpireNet character models into STS2 Mobile, the launcher developed by Michael Farrelly (MikeMikerson). You can see advice for your current Slay the Spire 2 run directly in the game on iPhone or iPad. [SpireAdvisor](https://github.com/YuuLuo/spire-advisor) · [SpireNet](https://github.com/YuuLuo/spirenet) · [STS2 Mobile](https://github.com/MikeMikerson/sts2-ios-launcher-public) · [Credits and licenses](#credits)
 
+**Choose by game version.** For v0.115.0 (build 27301894), use the [iOS v0.2.0-beta.1 prerelease](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/tag/v0.2.0-beta.1). For v0.114.0 (build 26909018), use [iOS v0.1.1](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/tag/v0.1.1).
+
 **Install with an AI assistant**　[Windows prompt](docs/install/windows.en.md#ai) · [Mac prompt](docs/install/mac.en.md#ai)
 
 **iPhone 17 Pro**
@@ -32,12 +34,14 @@ This port brings YuuLuo’s SpireAdvisor game assistant and SpireNet character m
 
 | Component | Compatibility |
 | --- | --- |
-| Game | Steam `public-beta` v0.114.0 dated 2026-11-25, build `26909018` |
-| Launcher | STS2 Mobile v1.4.0, arm64, minimum iOS / iPadOS 17.0 |
+| Game | Steam `public-beta` v0.115.0 dated 2026-12-11, build `27301894` |
+| Launcher | STS2 Mobile v1.4.0 with the v0.115.0 link-handler patch, arm64, minimum iOS / iPadOS 17.0 |
 | Single-player characters | Ironclad, Silent, Defect, Regent, Necrobinder and Fool |
 
+The mod was built against the actual v0.115.0 Steam installation. All 31 launcher patches passed against that game assembly. The launcher labels this build **untested** and checks its code before downloading. Game resource preparation passed on Mac. Six reference decisions, touch controls and four window sizes passed in the iPhone simulator. Device startup and live combat on this game build are pending.
+
 <details>
-<summary>Devices and test coverage</summary>
+<summary>Device tests on game v0.114.0</summary>
 
 | Device | Verified on this device |
 | --- | --- |
@@ -69,7 +73,7 @@ Choose the computer you will use for installation. Each platform guide opens wit
 ### Finish installation on the iPhone or iPad
 
 1. If prompted, enable **Settings → Privacy & Security → Developer Mode**, restart and confirm. If iOS reports an untrusted developer when you open the app, trust your own developer account in **Settings → General → VPN & Device Management**.
-2. Open **STS2 Mobile**, sign in to the Steam account that owns the game, select `public-beta` and confirm v0.114.0 (build `26909018`). Stay online until the initial game download and preparation finish.
+2. Open **STS2 Mobile**, sign in to the Steam account that owns the game, select `public-beta` and confirm v0.115.0 (build `27301894`). Stay online until the initial game download and preparation finish.
 3. Save `SpireAdvisor-Mod.zip` in Files on the device. In the launcher, open **Mods → Import from Files**, select the ZIP, tap **Add code mod** and enable **SpireAdvisor**. Reopen as prompted and tap **Play**. The screen may stay black for about 30 seconds while the game loads. Leave the app open until the main menu appears. Load times vary by device.
 4. Disconnect USB and enter a single-player battle. Play a card and check that the recommendations update for the new hand. Tap **AI** at the screen edge to restore a collapsed panel.
 
@@ -85,7 +89,7 @@ The native bridge is built with Xcode’s iOS SDK. Players with a Windows PC can
 
 ```text
 Clone https://github.com/suohongliu-s/spire-advisor-ios-public and follow the English README’s source build guide on my Mac.
-Confirm my local Steam installation is public-beta v0.114.0, build 26909018.
+Confirm my local Steam installation is public-beta v0.115.0, build 27301894.
 Use the pinned launcher, UI, encoder, six SpireNet v2.1 weights and iOS dependencies.
 Generate references from my own game, run build_models.py, build_mod.py and package_assets.py, and check all six model comparisons.
 Sideload the IPA with my signing identity and install the matching mod ZIP.
@@ -97,11 +101,18 @@ Distinguish reference tests, device observations and untested cases in the final
 
 ### Manual build
 
-Use a Mac with Xcode and the iOS SDK, Git, GitHub CLI, .NET 9 SDK and Python 3.13. Clone this repository and run the commands from its root. Create a fresh build directory outside the checkout and set `BUILD` to its absolute path. Set `GAME_LIBS` to the directory containing `sts2.dll` in your own v0.114.0 installation.
+Use a Mac with Xcode and the iOS SDK, Git, GitHub CLI, .NET 9 SDK and Python 3.13. Clone this repository and run the commands from its root. Create a fresh build directory outside the checkout and set `BUILD` to its absolute path. Set `GAME_LIBS` to the directory containing `sts2.dll` in your own v0.115.0 installation.
 
-Download these four upstream inputs. Set `LAUNCHER_APP` to the extracted v1.4.0 IPA’s `Payload/FullGame.app`, `PYTHON_XCFRAMEWORK` to `Python.xcframework` in the extracted iOS support archive, and `NUMPY_WHEEL` to the cp313 wheel ending in `arm64_iphoneos.whl`. Set `ORT_XCFRAMEWORK` to the framework extracted from `runtimes/ios/native/onnxruntime.xcframework.zip` inside the NuGet package. [STS2 Mobile v1.4.0](https://github.com/MikeMikerson/sts2-ios-launcher-public/releases/tag/v1.4.0) · [Python 3.13-b18](https://github.com/beeware/Python-Apple-support/releases/tag/3.13-b18) · [NumPy 2.5.2.post1](https://anaconda.org/beeware/numpy/files) · [ONNX Runtime 1.23.2](https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime/1.23.2)
+Prepare the three iOS runtime dependencies. The commands below set `LAUNCHER_APP` to the patched app. Set `PYTHON_XCFRAMEWORK` to `Python.xcframework` in the extracted iOS support archive, and `NUMPY_WHEEL` to the cp313 wheel ending in `arm64_iphoneos.whl`. Set `ORT_XCFRAMEWORK` to the framework extracted from `runtimes/ios/native/onnxruntime.xcframework.zip` inside the NuGet package. [STS2 Mobile v1.4.0](https://github.com/MikeMikerson/sts2-ios-launcher-public/releases/tag/v1.4.0) · [Python 3.13-b18](https://github.com/beeware/Python-Apple-support/releases/tag/3.13-b18) · [NumPy 2.5.2.post1](https://anaconda.org/beeware/numpy/files) · [ONNX Runtime 1.23.2](https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime/1.23.2)
 
 ```sh
+# Build the unsigned launcher with upstream's Xcode 27.2 toolchain
+git clone https://github.com/MikeMikerson/sts2-ios-launcher-public "$BUILD/launcher"
+git -C "$BUILD/launcher" checkout 6cf3ad57ee247f33e25704c671e8a11ece3bcd54
+git -C "$BUILD/launcher" apply "$PWD/mobile/launcher-v1.4.0.patch"
+(cd "$BUILD/launcher" && ./setup.sh --prepare-only && scripts/build-mono.sh --unsigned)
+unzip -q "$BUILD/launcher/analysis/full-game-mono/FullGame.ipa" -d "$BUILD/launcher-app"
+LAUNCHER_APP="$BUILD/launcher-app/Payload/FullGame.app"
 python3.13 -m venv "$BUILD/venv"
 . "$BUILD/venv/bin/activate"
 python -m pip install torch==2.9.1 numpy==2.3.5 onnx==1.23.2 onnxruntime==1.32.0
@@ -109,12 +120,14 @@ git clone https://github.com/YuuLuo/spire-advisor "$BUILD/ui"
 git -C "$BUILD/ui" checkout 021bec18de91fad3dd4b87227a0417c9310ffe9e
 git clone https://github.com/YuuLuo/spire-advisor "$BUILD/encoder"
 git -C "$BUILD/encoder" checkout 3c6c5f5646283cf95073fc73f9b2ef6da147a993
+git -C "$BUILD/encoder" worktree add --detach "$BUILD/game-encoder" e4e55d5c72b6e3ef425ffd2249d6d971ad799e6a
 gh release download v2.1 -R YuuLuo/spirenet -p '*.pt' -D "$BUILD/weights"
 python tools/build_models.py "$BUILD/encoder" "$BUILD/weights" "$BUILD/Advisor"
 mkdir -p "$BUILD/refs"
 cp "$GAME_LIBS/GodotSharp.dll" "$GAME_LIBS/0Harmony.dll" "$BUILD/refs/"
 dotnet run --project tools/PublicRefs -- "$GAME_LIBS/sts2.dll" "$BUILD/refs/sts2.publicized.dll"
-python tools/build_mod.py "$BUILD/ui" "$BUILD/encoder" "$BUILD/refs" "$BUILD/SpireAdvisor-Mod.zip"
+cp "$BUILD/game-encoder/vocab/fair-localization-eng.json" "$BUILD/Advisor/"
+python tools/build_mod.py "$BUILD/ui" "$BUILD/game-encoder" "$BUILD/refs" "$BUILD/SpireAdvisor-Mod.zip"
 python mobile/package_assets.py --launcher "$LAUNCHER_APP" --python "$PYTHON_XCFRAMEWORK" \
   --wheel "$NUMPY_WHEEL" --ort "$ORT_XCFRAMEWORK" --bundle "$BUILD/Advisor" --output "$BUILD/Payload/FullGame.app"
 (cd "$BUILD" && /usr/bin/zip -qry SpireAdvisor-iOS-unsigned.ipa Payload)
@@ -140,7 +153,7 @@ A signature renewal keeps existing game resources and saves when installed in pl
 
 Recheck compatibility for each new game build. If the existing launcher, mod and models pass on that build, updating the compatibility table is enough. Changes to game resource hashes can require a launcher profile update. Game API changes can require a new managed mod. Changes to characters, vocabulary, observations or actions may require an updated encoder or model. Export a save backup before upgrading. A newer Steam `public-beta` becomes a supported build after verification.
 
-If the launcher shows `InvalidOperationException`, check its startup log. For the specific message `Steam offered no content server this app may use`, you can stage the same build from your owned Mac installation with `python3 tools/stage_steam_beta.py LAUNCHER_SOURCE GAME_APP APPMANIFEST NEW_GAME_FOLDER`. The tool verifies the Steam manifest and game inputs. For a fresh installation with no game data, transfer the resulting directory to the launcher's `Documents/game` and reopen the app. The staging tool is pinned to the build in the table. [Staging script](tools/stage_steam_beta.py)
+If the launcher shows `InvalidOperationException`, check its startup log. For the specific message `Steam offered no content server this app may use`, you can stage the same build from your owned Mac installation with `python3 tools/stage_steam_beta.py LAUNCHER_SOURCE GAME_APP APPMANIFEST NEW_GAME_FOLDER`. The tool verifies the Steam manifest and game inputs. For a fresh installation with no game data, transfer the resulting directory to the launcher's `Documents/game` and reopen the app. Use the pinned launcher checkout above and install `zstandard==0.25.0` in a Python 3.13 virtual environment. The tool verifies the Steam build, macOS depot manifest and SHA-256 hashes of eight v0.115.0 game files. [Staging script](tools/stage_steam_beta.py)
 
 ## Touch and hardware keyboard
 
@@ -162,8 +175,8 @@ The panel and settings use native text and controls. Drag to dock the panel. Res
 
 The original iOS integration, touch interface and installation scripts in this project use the MIT License. The third-party notices describe the terms and scope for upstream code, model weights and launcher components. [Project license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
 
-- **YuuLuo** developed the game-state encoder, action recommendations and auto-play logic, and released the trained character models. Thank you for sharing the code and models that power the advisor on iOS. This port uses SpireAdvisor v1.3.0 UI logic, v1.6.0 encoding and model code, and SpireNet v2.1 weights. Both projects publish their source code under MIT. [SpireAdvisor](https://github.com/YuuLuo/spire-advisor) · [SpireNet v2.1](https://github.com/YuuLuo/spirenet/releases/tag/v2.1) · [SpireAdvisor MIT](https://github.com/YuuLuo/spire-advisor/blob/3c6c5f5646283cf95073fc73f9b2ef6da147a993/LICENSE) · [SpireNet MIT](https://github.com/YuuLuo/spirenet/blob/v2.1/LICENSE)
+- **YuuLuo** developed the game-state encoder, action recommendations and auto-play logic, and released the trained character models. Thank you for sharing the code and models that power the advisor on iOS. This port uses SpireAdvisor v1.3.0 UI logic, the v1.9.0 in-game observation encoder and English localization baseline, v1.6.0 model conversion code, and SpireNet v2.1 weights. Both projects publish their source code under MIT. [SpireAdvisor](https://github.com/YuuLuo/spire-advisor) · [SpireNet v2.1](https://github.com/YuuLuo/spirenet/releases/tag/v2.1) · [SpireAdvisor MIT](https://github.com/YuuLuo/spire-advisor/blob/3c6c5f5646283cf95073fc73f9b2ef6da147a993/LICENSE) · [SpireNet MIT](https://github.com/YuuLuo/spirenet/blob/v2.1/LICENSE)
 - **Michael Farrelly (MikeMikerson)** developed STS2 Mobile. Thank you for the iOS game runtime, Steam ownership checks and mod importer. The launcher source uses the MIT license. Its third-party notices describe the terms for bundled components. [STS2 Mobile](https://github.com/MikeMikerson/sts2-ios-launcher-public) · [MIT](https://github.com/MikeMikerson/sts2-ios-launcher-public/blob/6cf3ad57ee247f33e25704c671e8a11ece3bcd54/LICENSE) · [Third-party notices](https://github.com/MikeMikerson/sts2-ios-launcher-public/blob/6cf3ad57ee247f33e25704c671e8a11ece3bcd54/THIRD_PARTY_NOTICES.md)
 - **Mega Crit** developed Slay the Spire 2. Each player obtains the game through their own Steam account. Game artwork shown in the device screenshots belongs to Mega Crit and the respective rights holders.
 
-**Release contents.** The installer downloads the launcher from its publisher and assembles the full IPA on the player’s computer. Release files exclude the commercial game, signing identities, saves and credentials.
+**Release contents.** The installer downloads the launcher from its publisher, applies and verifies the game-host delta, and assembles the full IPA on the player’s computer. Release files exclude the commercial game, signing identities, saves and credentials.

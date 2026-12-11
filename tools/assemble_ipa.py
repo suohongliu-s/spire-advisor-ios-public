@@ -14,13 +14,18 @@ import tempfile
 import urllib.request
 import zipfile
 
+import launcher_delta
 import local_models
 
 APP = "Payload/FullGame.app/"
 LAUNCHER = "STS2Mobile-1.4.0.ipa"
 PYTHON = "Python-3.13-iOS-support.b18.tar.gz"
 NUMPY = "numpy-2.5.2.post1-cp313-cp313-ios_17_0_arm64_iphoneos.whl"
+BASELINE = "fair-localization-eng.json"
 INPUTS = {
+    BASELINE: ("https://api.github.com/repos/YuuLuo/spire-advisor/contents/vocab/" + BASELINE +
+               "?ref=e4e55d5c72b6e3ef425ffd2249d6d971ad799e6a",
+               "06200e3a94994feae0fcf635876dd9eefe3e27168b183b176626769147d685a8"),
     "SpireAdvisor-encoder.zip": ("https://codeload.github.com/YuuLuo/spire-advisor/zip/" + local_models.ENCODER_REV,
                                "9b6412df6b6b685f3d335b285cdc8b0c18e7e3e25300be7a201039af529f06f1"),
     LAUNCHER: ("https://github.com/MikeMikerson/sts2-ios-launcher-public/releases/download/v1.4.0/" + LAUNCHER,
@@ -45,9 +50,22 @@ def get_input(name, folder, temp):
     path = folder / name if folder else temp / name
     if not folder:
         print("Downloading " + name, flush=True)
-        req = urllib.request.Request(url, headers={"User-Agent": "SpireAdvisor-iOS-installer/0.1"})
-        with urllib.request.urlopen(req, timeout=90) as response, path.open("xb") as dest:
-            shutil.copyfileobj(response, dest, 1024 * 1024)
+        headers = {"User-Agent": "SpireAdvisor-iOS-installer/0.2"}
+        if name == BASELINE:
+            headers["Accept"] = "application/vnd.github.raw+json"
+        req = urllib.request.Request(url, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=90) as response, path.open("xb") as dest:
+                shutil.copyfileobj(response, dest, 1024 * 1024)
+        except OSError:
+            curl = shutil.which("curl")
+            if not curl:
+                raise
+            command = [curl, "--fail", "--location", "--retry", "2", "--connect-timeout", "30",
+                       "--proto", "=https", "--proto-redir", "=https", "--silent", "--show-error"]
+            for header, value in headers.items():
+                command.extend(["--header", f"{header}: {value}"])
+            subprocess.run([*command, "--output", str(path), url], check=True)
     if digest(path) != expected:
         raise ValueError("SHA-256 mismatch: " + name)
     return path
@@ -70,6 +88,7 @@ def assemble(kit_path, output, inputs=None, weights=None):
         location = weights if weights is not None else kit_path.resolve().parent / local_models.BUNDLE_NAME
         checkpoints = local_models.read_checkpoints(location, specs, temp, digest)
         encoder = get_input("SpireAdvisor-encoder.zip", inputs, temp)
+        baseline = get_input(BASELINE, inputs, temp)
         launcher = stack.enter_context(zipfile.ZipFile(get_input(LAUNCHER, inputs, temp)))
         archive = get_input(PYTHON, inputs, temp)
         wheel = stack.enter_context(zipfile.ZipFile(get_input(NUMPY, inputs, temp)))
@@ -77,6 +96,15 @@ def assemble(kit_path, output, inputs=None, weights=None):
         with gzip.open(archive, "rb") as source, (temp / "runtime.tar").open("xb") as dest:
             shutil.copyfileobj(source, dest, 1024 * 1024)
         python = stack.enter_context(tarfile.open(temp / "runtime.tar", "r:"))
+        converter = local_models.converter_python(temp)
+        for part in ("launcher_delta.py", "host.json", "host.zst"):
+            with kit.open(part) as src, (temp / part).open("xb") as dst:
+                shutil.copyfileobj(src, dst)
+        host = temp / "original-host"
+        with launcher.open(launcher_delta.MEMBER) as src, host.open("xb") as dst:
+            shutil.copyfileobj(src, dst)
+        rebuilt = temp / "updated-host"
+        subprocess.run([converter, str(temp / "launcher_delta.py"), "apply", str(host), str(temp), str(rebuilt)], check=True)
         manifest = json.loads(kit.read("manifest.json"))
         result = temp / "assembled.ipa"
         written = set()
@@ -84,7 +112,7 @@ def assemble(kit_path, output, inputs=None, weights=None):
             for entry in launcher.infolist():
                 if entry.is_dir():
                     continue
-                data = launcher.read(entry)
+                data = rebuilt.read_bytes() if entry.filename == launcher_delta.MEMBER else launcher.read(entry)
                 if entry.filename == APP + "Info.plist":
                     info = plistlib.loads(data)
                     info["MinimumOSVersion"] = "17.0"
@@ -108,7 +136,11 @@ def assemble(kit_path, output, inputs=None, weights=None):
                     raise ValueError("Invalid app member: " + dest)
                 write_entry(out, name, data, mode)
                 written.add(name)
-            for role, model in local_models.export_models(kit, specs, checkpoints, encoder, temp):
+            baseline_path = APP + "Advisor/" + BASELINE
+            if baseline_path in written:
+                raise ValueError("Duplicate localization baseline")
+            write_entry(out, baseline_path, baseline.read_bytes(), 0o644)
+            for role, model in local_models.export_models(kit, specs, checkpoints, encoder, temp, converter):
                 name = APP + "Advisor/" + role + ".onnx"
                 if name in written:
                     raise ValueError("Model already present before local conversion: " + role)
@@ -128,7 +160,7 @@ def assemble(kit_path, output, inputs=None, weights=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--inputs", type=Path, help="Read the four pinned launcher, runtime and encoder archives from this folder.")
+    parser.add_argument("--inputs", type=Path, help="Read the pinned launcher, runtime, encoder archives and localization baseline from this folder.")
     parser.add_argument("--weights", type=Path, help="Official six-role ZIP or folder of the six original .pt files.")
     parser.add_argument("--output", type=Path, default=Path("SpireAdvisor-iOS-unsigned.ipa"))
     args = parser.parse_args()

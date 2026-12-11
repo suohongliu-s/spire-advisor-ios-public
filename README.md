@@ -4,6 +4,8 @@
 
 这个项目把 YuuLuo 的 SpireAdvisor 游戏助手和 SpireNet 角色模型接入了 Michael Farrelly（MikeMikerson）开发的 STS2 Mobile，让你在 iPhone 或 iPad 上玩《杀戮尖塔 2》时，直接在游戏里查看 AI 建议。[SpireAdvisor](https://github.com/YuuLuo/spire-advisor) · [SpireNet](https://github.com/YuuLuo/spirenet) · [STS2 Mobile](https://github.com/MikeMikerson/sts2-ios-launcher-public) · [完整致谢与许可](#credits)
 
+**按游戏版本下载**　v0.115.0（构建 27301894）用 [iOS v0.2.0-beta.1 测试包](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/tag/v0.2.0-beta.1)，v0.114.0（构建 26909018）用 [iOS v0.1.1](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/tag/v0.1.1)。
+
 **让 AI 帮我安装**　[Windows 提示词](docs/install/windows.zh.md#ai) · [Mac 提示词](docs/install/mac.zh.md#ai)
 
 **iPhone 17 Pro 实机**
@@ -32,12 +34,14 @@
 
 | 兼容项 | 本版范围 |
 | --- | --- |
-| 游戏 | Steam `public-beta` 2026-11-25 的 v0.114.0，构建号 `26909018` |
-| 启动器 | STS2 Mobile v1.4.0，arm64，iOS / iPadOS 17.0 起 |
+| 游戏 | Steam `public-beta` 2026-12-11 的 v0.115.0，构建号 `27301894` |
+| 启动器 | STS2 Mobile v1.4.0 + 本项目的 v0.115.0 链接接口适配，arm64，iOS / iPadOS 17.0 起 |
 | 单人角色 | 铁甲战士、静默猎手、故障机器人、储君、亡灵契约师、愚者 |
 
+已用 Steam v0.115.0 的实际游戏文件编译模组并验证全部 31 项启动补丁。启动器会将此构建标为 **untested**，并在下载前检查代码。已在 Mac 用启动器完成新版游戏资源准备，iPhone 模拟器通过六角色推理、触控按钮和四种窗口尺寸测试。此版的真机启动和实战待验证。
+
 <details>
-<summary>已验证的设备与范围</summary>
+<summary>v0.114.0 的设备实测记录</summary>
 
 | 设备 | 已验证范围 |
 | --- | --- |
@@ -69,7 +73,7 @@
 ### 在 iPhone 或 iPad 上完成安装
 
 1. 如有提示，在**设置 → 隐私与安全性 → 开发者模式**启用并按提示重启、确认。若打开应用时提示开发者未受信任，到**设置 → 通用 → VPN 与设备管理**信任自己的开发者账号。
-2. 打开 **STS2 Mobile**，用拥有游戏的 Steam 账号登录，选择 `public-beta`，核对 v0.114.0（构建 `26909018`），联网完成首次游戏资源准备。
+2. 打开 **STS2 Mobile**，用拥有游戏的 Steam 账号登录，选择 `public-beta`，核对 v0.115.0（构建 `27301894`），联网完成首次游戏资源准备。
 3. 将 `SpireAdvisor-Mod.zip` 存入设备的「文件」。在启动器打开 **Mods → Import from Files**，选择此 ZIP，点 **Add code mod**，启用 **SpireAdvisor**。按提示重开，点 **Play**。加载时屏幕可能会黑约 30 秒。请保持游戏打开，等主菜单出现。不同设备的加载时间会有差异。
 4. 拔掉 USB，进入一个单人战斗。打出一张牌后，面板应按新手牌更新建议。如果面板已收起，点屏幕边缘的 **AI** 恢复。
 
@@ -85,7 +89,7 @@
 
 ```text
 请克隆 https://github.com/suohongliu-s/spire-advisor-ios-public，按中文 README「从源码编译」在我的 Mac 构建并安装。
-确认本机 Steam 游戏为 public-beta v0.114.0 构建 26909018。
+确认本机 Steam 游戏为 public-beta v0.115.0 构建 27301894。
 按文档锁定启动器、界面、编码器、六份 SpireNet v2.1 权重和 iOS 原生依赖，用我自己的游戏生成编译引用，运行 build_models.py、build_mod.py、package_assets.py。
 核对六个角色的参考测试，再用我的签名安装 IPA 和配套模组 ZIP。
 升级需保留存档、模组、原 Bundle ID 与团队。
@@ -95,11 +99,18 @@
 
 ### 手动编译
 
-准备装有 Xcode 和 iOS SDK 的 Mac，以及 Git、GitHub CLI、.NET 9 SDK、Python 3.13。克隆本仓库，在仓库根目录运行命令。将 `BUILD` 设为仓库外的全新构建目录并创建它，`GAME_LIBS` 指向自己的 v0.114.0 游戏中存放 `sts2.dll` 的目录。
+准备装有 Xcode 和 iOS SDK 的 Mac，以及 Git、GitHub CLI、.NET 9 SDK、Python 3.13。克隆本仓库，在仓库根目录运行命令。将 `BUILD` 设为仓库外的全新构建目录并创建它，`GAME_LIBS` 指向自己的 v0.115.0 游戏中存放 `sts2.dll` 的目录。
 
-先下载四个上游输入。将 `LAUNCHER_APP` 指向解开 v1.4.0 IPA 后的 `Payload/FullGame.app`，`PYTHON_XCFRAMEWORK` 指向解开 iOS support 归档后的 `Python.xcframework`，`NUMPY_WHEEL` 指向文件名以 `arm64_iphoneos.whl` 结尾的 cp313 wheel，`ORT_XCFRAMEWORK` 指向解开 NuGet 包内 `runtimes/ios/native/onnxruntime.xcframework.zip` 后的框架目录。[STS2 Mobile v1.4.0](https://github.com/MikeMikerson/sts2-ios-launcher-public/releases/tag/v1.4.0) · [Python 3.13-b18](https://github.com/beeware/Python-Apple-support/releases/tag/3.13-b18) · [NumPy 2.5.2.post1](https://anaconda.org/beeware/numpy/files) · [ONNX Runtime 1.23.2](https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime/1.23.2)
+下方命令会生成已适配的启动器，并设置 `LAUNCHER_APP`。准备其余三个 iOS 依赖，`PYTHON_XCFRAMEWORK` 指向解开 iOS support 归档后的 `Python.xcframework`，`NUMPY_WHEEL` 指向文件名以 `arm64_iphoneos.whl` 结尾的 cp313 wheel，`ORT_XCFRAMEWORK` 指向解开 NuGet 包内 `runtimes/ios/native/onnxruntime.xcframework.zip` 后的框架目录。[STS2 Mobile v1.4.0](https://github.com/MikeMikerson/sts2-ios-launcher-public/releases/tag/v1.4.0) · [Python 3.13-b18](https://github.com/beeware/Python-Apple-support/releases/tag/3.13-b18) · [NumPy 2.5.2.post1](https://anaconda.org/beeware/numpy/files) · [ONNX Runtime 1.23.2](https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime/1.23.2)
 
 ```sh
+# 用上游要求的 Xcode 27.2 构建未签名启动器
+git clone https://github.com/MikeMikerson/sts2-ios-launcher-public "$BUILD/launcher"
+git -C "$BUILD/launcher" checkout 6cf3ad57ee247f33e25704c671e8a11ece3bcd54
+git -C "$BUILD/launcher" apply "$PWD/mobile/launcher-v1.4.0.patch"
+(cd "$BUILD/launcher" && ./setup.sh --prepare-only && scripts/build-mono.sh --unsigned)
+unzip -q "$BUILD/launcher/analysis/full-game-mono/FullGame.ipa" -d "$BUILD/launcher-app"
+LAUNCHER_APP="$BUILD/launcher-app/Payload/FullGame.app"
 python3.13 -m venv "$BUILD/venv"
 . "$BUILD/venv/bin/activate"
 python -m pip install torch==2.9.1 numpy==2.3.5 onnx==1.23.2 onnxruntime==1.32.0
@@ -107,12 +118,14 @@ git clone https://github.com/YuuLuo/spire-advisor "$BUILD/ui"
 git -C "$BUILD/ui" checkout 021bec18de91fad3dd4b87227a0417c9310ffe9e
 git clone https://github.com/YuuLuo/spire-advisor "$BUILD/encoder"
 git -C "$BUILD/encoder" checkout 3c6c5f5646283cf95073fc73f9b2ef6da147a993
+git -C "$BUILD/encoder" worktree add --detach "$BUILD/game-encoder" e4e55d5c72b6e3ef425ffd2249d6d971ad799e6a
 gh release download v2.1 -R YuuLuo/spirenet -p '*.pt' -D "$BUILD/weights"
 python tools/build_models.py "$BUILD/encoder" "$BUILD/weights" "$BUILD/Advisor"
 mkdir -p "$BUILD/refs"
 cp "$GAME_LIBS/GodotSharp.dll" "$GAME_LIBS/0Harmony.dll" "$BUILD/refs/"
 dotnet run --project tools/PublicRefs -- "$GAME_LIBS/sts2.dll" "$BUILD/refs/sts2.publicized.dll"
-python tools/build_mod.py "$BUILD/ui" "$BUILD/encoder" "$BUILD/refs" "$BUILD/SpireAdvisor-Mod.zip"
+cp "$BUILD/game-encoder/vocab/fair-localization-eng.json" "$BUILD/Advisor/"
+python tools/build_mod.py "$BUILD/ui" "$BUILD/game-encoder" "$BUILD/refs" "$BUILD/SpireAdvisor-Mod.zip"
 python mobile/package_assets.py --launcher "$LAUNCHER_APP" --python "$PYTHON_XCFRAMEWORK" \
   --wheel "$NUMPY_WHEEL" --ort "$ORT_XCFRAMEWORK" --bundle "$BUILD/Advisor" --output "$BUILD/Payload/FullGame.app"
 (cd "$BUILD" && /usr/bin/zip -qry SpireAdvisor-iOS-unsigned.ipa Payload)
@@ -129,7 +142,7 @@ python mobile/package_assets.py --launcher "$LAUNCHER_APP" --python "$PYTHON_XCF
 | 日常游玩 | 首次资源准备完成后可以断开电脑。六角色 AI 在设备本地推理，离线也能给建议。 |
 | 免费 Apple ID 续签 | 签名有效期为 7 天。到期打不开时，用相同 Apple ID 和 Bundle ID 通过 Sideloadly 覆盖安装原 IPA。保留应用，卸载会删除本机存档。 |
 | 用 Wi-Fi 自动续签 | 首次用 USB 配对，在 Sideloadly 启用自动刷新。续签时让电脑运行其后台服务，并与设备处于同一 Wi-Fi。Mac 在 Finder 开启 Wi-Fi 同步；Windows 按需安装 Bonjour。 |
-| 更新本项目 | 先导出存档，再取新版同一 Release 的两个 ZIP。沿用签名团队和 Bundle ID 覆盖安装新版 IPA，然后导入同版 Mod ZIP 并确认启用。 |
+| 更新本项目 | 先导出存档，再取与游戏构建相符的同一 Release 的两个 ZIP，并把作者的模型 ZIP 放在安装器旁。沿用签名团队和 Bundle ID 覆盖安装新版 IPA，然后导入同版 Mod ZIP 并确认启用。 |
 | Steam 推送新 Beta | 先查顶部兼容表。新构建通过复测即可更新兼容表；启动器或 AI 是否要发新版取决于实际变化。 |
 
 续签后可以继续使用已有游戏资源和存档。仅有 iPhone 或 iPad 的用户，当前教程仍需要借用电脑完成首次安装。[Sideloadly 续签说明](https://sideloadly.io/) · [启动器的存档与覆盖安装说明](https://github.com/MikeMikerson/sts2-ios-launcher-public#install-without-a-mac-windows)
@@ -138,7 +151,7 @@ python mobile/package_assets.py --launcher "$LAUNCHER_APP" --python "$PYTHON_XCF
 
 每次游戏更新都要重新核对兼容性。相同的启动器、模组和模型通过新构建的验证后，可以只更新兼容表。启动器不识别新资源时，要更新其游戏配置；游戏程序集接口变化时，要重新编译和测试模组；角色、卡牌词表、观测格式或动作变化时，还需更新编码器或相应模型。升级前导出存档。当前表只记录已经核对的构建，新的 `public-beta` 不会自动列为兼容。
 
-排查 `InvalidOperationException` 时先看启动日志。若出现 `Steam offered no content server this app may use`，可用已购买并安装同一构建的 Mac 游戏生成本地资源。运行 `python3 tools/stage_steam_beta.py LAUNCHER_SOURCE GAME_APP APPMANIFEST NEW_GAME_FOLDER`，脚本会核对 Steam 和游戏文件。仅对尚无游戏数据的全新安装，将生成的目录放入启动器的 `Documents/game`，再打开启动器。此工具固定支持表中的版本。[资源导入脚本](tools/stage_steam_beta.py)
+排查 `InvalidOperationException` 时先看启动日志。若出现 `Steam offered no content server this app may use`，可用已购买并安装同一构建的 Mac 游戏生成本地资源。运行 `python3 tools/stage_steam_beta.py LAUNCHER_SOURCE GAME_APP APPMANIFEST NEW_GAME_FOLDER`，脚本会核对 Steam 和游戏文件。仅对尚无游戏数据的全新安装，将生成的目录放入启动器的 `Documents/game`，再打开启动器。此版工具核对 v0.115.0 的 Steam 构建、macOS depot 清单和八个游戏文件的 SHA-256。请先在 Python 3.13 虚拟环境安装 `zstandard==0.25.0`，并使用上面注明的启动器源码版本。[资源导入脚本](tools/stage_steam_beta.py)
 
 ## 触控与外接键盘
 
@@ -160,8 +173,8 @@ python mobile/package_assets.py --launcher "$LAUNCHER_APP" --python "$PYTHON_XCF
 
 本项目原创的 iOS 适配代码、触控界面和安装脚本采用 MIT 许可证。上游代码、模型权重及启动器组件各自的授权范围见第三方声明。[项目许可证](LICENSE) · [第三方声明](THIRD_PARTY_NOTICES.md)
 
-- **YuuLuo** 提供了游戏局面编码、出牌建议和自动打牌逻辑，并发布了各角色的训练模型。感谢作者开放源码和模型，让这次移植可以沿用原有的决策逻辑。本版采用 SpireAdvisor v1.3.0 的界面逻辑、v1.6.0 的编码与模型实现，以及 SpireNet v2.1 权重。两个项目的源码均采用 MIT 许可证。[SpireAdvisor](https://github.com/YuuLuo/spire-advisor) · [SpireNet v2.1](https://github.com/YuuLuo/spirenet/releases/tag/v2.1) · [SpireAdvisor MIT](https://github.com/YuuLuo/spire-advisor/blob/3c6c5f5646283cf95073fc73f9b2ef6da147a993/LICENSE) · [SpireNet MIT](https://github.com/YuuLuo/spirenet/blob/v2.1/LICENSE)
+- **YuuLuo** 提供了游戏局面编码、出牌建议和自动打牌逻辑，并发布了各角色的训练模型。感谢作者开放源码和模型，让这次移植可以沿用原有的决策逻辑。本版采用 SpireAdvisor v1.3.0 的界面逻辑、v1.9.0 的游戏局面编码器和英文本地化基线、v1.6.0 的模型转换代码，以及 SpireNet v2.1 权重。两个项目的源码均采用 MIT 许可证。[SpireAdvisor](https://github.com/YuuLuo/spire-advisor) · [SpireNet v2.1](https://github.com/YuuLuo/spirenet/releases/tag/v2.1) · [SpireAdvisor MIT](https://github.com/YuuLuo/spire-advisor/blob/3c6c5f5646283cf95073fc73f9b2ef6da147a993/LICENSE) · [SpireNet MIT](https://github.com/YuuLuo/spirenet/blob/v2.1/LICENSE)
 - **Michael Farrelly（MikeMikerson）** 开发了 STS2 Mobile。感谢作者提供 iOS 游戏运行环境、Steam 所有权验证和模组导入功能。启动器源码采用 MIT 许可证，随附组件各自适用的条款见上游公告。[STS2 Mobile](https://github.com/MikeMikerson/sts2-ios-launcher-public) · [MIT](https://github.com/MikeMikerson/sts2-ios-launcher-public/blob/6cf3ad57ee247f33e25704c671e8a11ece3bcd54/LICENSE) · [Third-party notices](https://github.com/MikeMikerson/sts2-ios-launcher-public/blob/6cf3ad57ee247f33e25704c671e8a11ece3bcd54/THIRD_PARTY_NOTICES.md)
 - **Mega Crit** 开发了《杀戮尖塔 2》。玩家通过自己拥有游戏的 Steam 账号获取游戏。实机截图中的游戏画面归 Mega Crit 及相应权利人所有。
 
-**发布包的内容。** 安装工具从上游下载启动器，在玩家电脑上组装完整 IPA。发布文件中不含商业游戏本体、个人签名、存档或登录资料。
+**发布包的内容。** 安装工具下载上游 v1.4.0 启动器，在玩家电脑上应用游戏宿主差分补丁、校验结果并组装 IPA。发布文件中不含商业游戏本体、个人签名、存档或登录资料。
