@@ -59,3 +59,14 @@
 !/.github/workflows/launcher.yml
 !/tools/launcher_delta.py
 !/tools/build_release_kit.py
+
+!/desktop/
+!/desktop/go.mod
+!/desktop/index.html
+!/desktop/install.go
+!/desktop/install_test.go
+!/desktop/main.go
+!/desktop/package.sh
+!/desktop/process_darwin.go
+!/desktop/process_windows.go
+!/.github/workflows/desktop-assistant.yml
