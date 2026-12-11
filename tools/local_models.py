@@ -11,7 +11,7 @@ import zipfile
 SOURCE_URL = "https://github.com/YuuLuo/spirenet/releases/tag/v2.1"
 BUNDLE_NAME = "STS2-v0.114.0-A10-six-roles-19M-EMA-v2.1.zip"
 ENCODER_REV = "3c6c5f5646283cf95073fc73f9b2ef6da147a993"
-REQUIREMENTS = {"torch": "2.9.1", "numpy": "2.3.5", "onnx": "1.23.2", "onnxruntime": "1.32.0"}
+REQUIREMENTS = {"torch": "2.9.1", "numpy": "2.3.5", "onnx": "1.23.2", "onnxruntime": "1.32.0", "zstandard": "0.25.0"}
 
 
 def converter_python(temp):
@@ -53,14 +53,13 @@ def read_checkpoints(location, specs, temp, digest):
     return root
 
 
-def export_models(kit, specs, weights, encoder_archive, temp):
+def export_models(kit, specs, weights, encoder_archive, temp, python):
     source = temp / "encoder"
     with zipfile.ZipFile(encoder_archive) as archive:
         archive.extractall(source)  # The installer checks the pinned source archive's digest first.
     encoder = source / ("spire-advisor-" + ENCODER_REV)
     script = temp / "export_role.py"
     script.write_bytes(kit.read("export_role.py"))
-    python = converter_python(temp)
     env = dict(os.environ, OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", PYTHONUTF8="1")
     for index, (role, spec) in enumerate(specs.items(), 1):
         print(f"Converting and checking {role} ({index}/{len(specs)})...", flush=True)

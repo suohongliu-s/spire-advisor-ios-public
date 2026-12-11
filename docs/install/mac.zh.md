@@ -2,6 +2,8 @@
 
 [返回中文首页](../../README.md) · [English](mac.en.md)
 
+本页适用于游戏 **v0.115.0** 的 iOS 测试包。仍在玩 v0.114.0 的玩家请选 [v0.1.1](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/tag/v0.1.1)。
+
 <a name="ai"></a>
 
 ## 让 AI 帮我安装
@@ -10,12 +12,12 @@
 
 ```text
 请按下面的 Mac 免编译教程，帮我把 SpireAdvisor 装到 iPhone 或 iPad。
-https://github.com/suohongliu-s/spire-advisor-ios-public/blob/main/docs/install/mac.zh.md
+https://github.com/suohongliu-s/spire-advisor-ios-public/blob/v0.2.0-beta.1/docs/install/mac.zh.md
 先从作者的发布页 https://github.com/YuuLuo/spirenet/releases/tag/v2.1 下载 STS2-v0.114.0-A10-six-roles-19M-EMA-v2.1.zip，保持 ZIP 原样，与安装 ZIP 放在一起。用 Python 3.13 在本机转换六个模型。
 下载同一版的两个 ZIP 和 SHA256SUMS.txt，在终端核对哈希，用 python3.13 运行安装 ZIP，生成 IPA 后用我的 Apple ID 侧载。
 如已有游戏，先导出存档，保留原 Bundle ID、签名团队和模组。
 我会亲自输入凭据。
-帮我完成 Steam public-beta v0.114.0（26909018）的首次准备，导入配套 Mod ZIP。
+帮我完成 Steam public-beta v0.115.0（27301894）的首次准备，导入配套 Mod ZIP。
 最后拔掉 USB 验证实战建议，并说明续签方式。
 ```
 
@@ -23,7 +25,9 @@ https://github.com/suohongliu-s/spire-advisor-ios-public/blob/main/docs/install/
 
 ## 手动安装
 
-**先下载。** 从同一版 Release 下载以下三个文件，放在电脑上的同一个新文件夹里，两个 ZIP 都保留原样。首次安装需要一台电脑、一根 USB 数据线、自己的 Apple ID，以及拥有游戏的 Steam 账号。[下载发布包](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/latest)
+**先下载。** 从同一版 Release 下载以下三个文件，放在电脑上的同一个新文件夹里，两个 ZIP 都保留原样。首次安装需要一台电脑、一根 USB 数据线、自己的 Apple ID，以及拥有游戏的 Steam 账号。[下载发布包](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/tag/v0.2.0-beta.1)
+
+游戏 v0.115.0 需要本版安装器生成的 IPA 及同版模组。原版 STS2 Mobile v1.4.0 会在「Links stay inside the app」这一步停止。
 
 **再下载模型。** 打开 [作者的 SpireNet v2.1 发布页](https://github.com/YuuLuo/spirenet/releases/tag/v2.1)，在 Assets 中下载 `STS2-v0.114.0-A10-six-roles-19M-EMA-v2.1.zip`，和安装 ZIP 放在同一目录，保留原文件名，无需解压。安装器会逐个核对六份权重的 SHA-256，并在本机将其转为 ONNX。首次转换会联网安装 Python 依赖。
 
