@@ -5,9 +5,11 @@ import (
 	"bufio"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -54,6 +56,44 @@ func valid(path string, a asset) bool {
 
 var client = &http.Client{Timeout: 4 * time.Minute}
 
+// Resolve an upstream release once. All ranges then use the same CDN URL instead
+// of asking GitHub for a new redirect for each chunk of the model archive.
+func resolveRelease(ctx context.Context, a asset) (string, error) {
+	if !strings.HasPrefix(a.URL, "https://github.com/") {
+		return a.URL, nil
+	}
+	endpoint := a.URL
+	if a.Name == weightsName {
+		endpoint = "https://api.github.com/repos/YuuLuo/spirenet/releases/assets/812216091"
+	}
+	c := &http.Client{Timeout: 30 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	req, e := http.NewRequestWithContext(ctx, "GET", endpoint, nil)
+	if e != nil {
+		return "", e
+	}
+	req.Header.Set("Accept", "application/octet-stream")
+	req.Header.Set("User-Agent", "SpireAdvisor-Installer/1.0")
+	r, e := c.Do(req)
+	if e != nil {
+		return "", e
+	}
+	defer r.Body.Close()
+	if r.StatusCode >= 300 && r.StatusCode < 400 {
+		dest, e := r.Location()
+		if e != nil || dest.Scheme != "https" {
+			return "", fmt.Errorf("invalid HTTPS release redirect")
+		}
+		return dest.String(), nil
+	}
+	if r.StatusCode == 200 && endpoint == a.URL {
+		return a.URL, nil
+	}
+	if r.StatusCode == 200 && endpoint != a.URL {
+		return a.URL, nil
+	}
+	return "", fmt.Errorf("%s: HTTP %d", a.Name, r.StatusCode)
+}
+
 func fetchPart(ctx context.Context, file *os.File, a asset, start, end int64, partial bool) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -65,14 +105,15 @@ func fetchPart(ctx context.Context, file *os.File, a asset, start, end int64, pa
 		return e
 	}
 	if partial {
-		q := req.URL.Query()
-		q.Set("part", fmt.Sprint(start))
-		req.URL.RawQuery = q.Encode()
 		req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", start, end))
 	}
 	req.Header.Set("User-Agent", "SpireAdvisor-Installer/1.0")
 	r, e := client.Do(req)
 	if e != nil {
+		var ue *url.Error
+		if errors.As(e, &ue) {
+			return ue.Err
+		}
 		return e
 	}
 	defer r.Body.Close()
@@ -105,6 +146,11 @@ func fetch(ctx context.Context, cache string, a asset, progress func(int64)) (st
 		progress(a.Size)
 		return path, nil
 	}
+	resolved, e := resolveRelease(ctx, a)
+	if e != nil {
+		return "", e
+	}
+	a.URL = resolved
 	file, e := os.CreateTemp(cache, ".download-")
 	if e != nil {
 		return "", e
