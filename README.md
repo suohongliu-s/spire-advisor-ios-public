@@ -4,7 +4,9 @@
 
 这个项目把 YuuLuo 的 SpireAdvisor 游戏助手和 SpireNet 角色模型接入了 Michael Farrelly（MikeMikerson）开发的 STS2 Mobile，让你在 iPhone 或 iPad 上玩《杀戮尖塔 2》时，直接在游戏里查看 AI 建议。[SpireAdvisor](https://github.com/YuuLuo/spire-advisor) · [SpireNet](https://github.com/YuuLuo/spirenet) · [STS2 Mobile](https://github.com/MikeMikerson/sts2-ios-launcher-public) · [完整致谢与许可](#credits)
 
-**按游戏版本下载**　v0.115.0（构建 27301894）用 [iOS v0.2.0-beta.1 测试包](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/tag/v0.2.0-beta.1)，v0.114.0（构建 26909018）用 [iOS v0.1.1](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/tag/v0.1.1)。
+**按游戏版本下载**　v0.115.0（构建 27301894）用 [iOS v0.2.0-beta.2 测试包](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/tag/v0.2.0-beta.2)，v0.114.0（构建 26909018）用 [iOS v0.1.1](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/tag/v0.1.1)。
+
+**已装 beta.1？** 下载新版 `SpireAdvisor-Mod.zip`，在启动器 **Mods → Import from Files** 里确认替换，然后重开游戏。原 IPA 和模型可以继续用。
 
 **让 AI 帮我安装**　[Windows 提示词](docs/install/windows.zh.md#ai) · [Mac 提示词](docs/install/mac.zh.md#ai)
 
@@ -29,6 +31,7 @@
 **iOS 版改了什么？**
 
 - **本地推理。** 把模型放进游戏进程，进入单人局时按角色加载对应模型。首次游戏资源准备完成后，拔掉电脑也能离线获得建议。
+- **当局胜率。** 单人局里，计时器左边显示 AI 最近一次决策估算的胜率。收起 AI 面板后仍可见，可在完整设置里关闭。
 - **原生触控界面。** 建议面板和完整设置使用系统字体与控件。缩放 iPad 窗口时，设置项和点按区域会一起重新布局。
 - **触控与键盘。** 点「−」收起面板，点屏幕边缘的「AI」就能恢复。查看详细建议、执行首选动作、开关自动打牌和打开完整设置都有触控入口，外接键盘仍可使用 F6–F11。
 
@@ -38,7 +41,7 @@
 | 启动器 | STS2 Mobile v1.4.0 + 本项目的 v0.115.0 链接接口适配，arm64，iOS / iPadOS 17.0 起 |
 | 单人角色 | 铁甲战士、静默猎手、故障机器人、储君、亡灵契约师、愚者 |
 
-已用 Steam v0.115.0 的实际游戏文件编译模组并验证全部 31 项启动补丁。启动器会将此构建标为 **untested**，并在下载前检查代码。已在 Mac 用启动器完成新版游戏资源准备，iPhone 模拟器通过六角色推理、触控按钮和四种窗口尺寸测试。此版的真机启动和实战待验证。
+已用 Steam v0.115.0 的实际游戏文件编译模组并验证全部 31 项启动补丁。启动器会将此构建标为 **untested**，并在下载前检查代码。已在 Mac 用启动器完成新版游戏资源准备，iPhone 模拟器通过六角色推理、触控按钮和四种窗口尺寸测试。M1 iPad Pro 与 iPhone 17 Pro 均已进入主菜单，并通过六角色本地推理自检。两台设备均已在铁甲战士实战中验证计时器左侧的胜率显示。
 
 <details>
 <summary>v0.114.0 的设备实测记录</summary>

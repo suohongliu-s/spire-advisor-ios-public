@@ -20,17 +20,20 @@ def build(ui, encoder, refs, output, dotnet):
         patch("upstream-ios.patch")
         shutil.rmtree(mod / "HostSrc")
         shutil.copytree(encoder / "mod/HostSrc", mod / "HostSrc")
-        for path in ("Shim/RunContext.cs", "src/Advisor/FrameSource.cs", "src/Game/DrawKnowledgeTracker.cs", "src/Game/Capture.cs"):
+        for path in ("Shim/RunContext.cs", "src/Advisor/FrameSource.cs", "src/Game/DrawKnowledgeTracker.cs", "src/Game/Capture.cs",
+                     "src/Ui/TopBarWinRate.cs"):
             shutil.copyfile(encoder / "mod" / path, mod / path)
         patch("role-encoder.patch")
-        for src, dest in (("AdvisorClient.cs","src/Net/AdvisorClient.cs"), ("TouchHud.cs","src/Ui/Hud.cs"),
+        patch("topbar-winrate.patch")
+        for src, dest in (("StartupPropertyCache.cs","src/StartupPropertyCache.cs"),
+                          ("AdvisorClient.cs","src/Net/AdvisorClient.cs"), ("TouchHud.cs","src/Ui/Hud.cs"),
                           ("SettingsBindings.cs","src/Ui/SettingsBindings.cs")):
             shutil.copyfile(mobile / src, mod / dest)
         subprocess.run([dotnet, "build", str(mod / "SpireAdvisor.csproj"), "-c", "Release", "--disable-build-servers",
                         "-p:UseSharedCompilation=false", "-p:DebugType=None", "-p:DebugSymbols=false",
                         f"-p:Sts2RefsDir={refs}", f"-p:PathMap={root}=/_/src"], check=True)
         meta = json.loads((mod / "SpireAdvisor.json").read_text())
-        meta.update(min_game_version="0.115.0", version="0.2.0-beta.1", name="SpireAdvisor · iOS", description="Six on-device SpireNet v2.1 single-player specialists with touch and keyboard controls.")
+        meta.update(min_game_version="0.115.0", version="0.2.0-beta.2", name="SpireAdvisor · iOS", description="Six on-device SpireNet v2.1 single-player specialists with touch and keyboard controls.")
         with zipfile.ZipFile(output, "x", compression=zipfile.ZIP_DEFLATED) as archive:
             archive.write(mod / "bin/Release/net9.0/SpireAdvisor.dll", "SpireAdvisor/SpireAdvisor.dll")
             archive.writestr("SpireAdvisor/SpireAdvisor.json", json.dumps(meta, ensure_ascii=False, indent=2))

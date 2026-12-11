@@ -4,7 +4,9 @@
 
 This port brings YuuLuo’s SpireAdvisor game assistant and SpireNet character models into STS2 Mobile, the launcher developed by Michael Farrelly (MikeMikerson). You can see advice for your current Slay the Spire 2 run directly in the game on iPhone or iPad. [SpireAdvisor](https://github.com/YuuLuo/spire-advisor) · [SpireNet](https://github.com/YuuLuo/spirenet) · [STS2 Mobile](https://github.com/MikeMikerson/sts2-ios-launcher-public) · [Credits and licenses](#credits)
 
-**Choose by game version.** For v0.115.0 (build 27301894), use the [iOS v0.2.0-beta.1 prerelease](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/tag/v0.2.0-beta.1). For v0.114.0 (build 26909018), use [iOS v0.1.1](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/tag/v0.1.1).
+**Choose by game version.** For v0.115.0 (build 27301894), use the [iOS v0.2.0-beta.2 prerelease](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/tag/v0.2.0-beta.2). For v0.114.0 (build 26909018), use [iOS v0.1.1](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/tag/v0.1.1).
+
+**Already on beta.1?** Download the new `SpireAdvisor-Mod.zip`, replace the existing mod via **Mods → Import from Files**, then reopen the game. Keep your current IPA and models.
 
 **Install with an AI assistant**　[Windows prompt](docs/install/windows.en.md#ai) · [Mac prompt](docs/install/mac.en.md#ai)
 
@@ -29,6 +31,7 @@ This port brings YuuLuo’s SpireAdvisor game assistant and SpireNet character m
 **What changed for iOS?**
 
 - **On-device inference.** The game process loads the model for your character when you enter a single-player run. Once initial game setup finishes, you can disconnect the computer and get advice offline.
+- **Live win rate.** In solo runs, the latest AI win estimate appears to the left of the timer, including when the AI panel is collapsed. Toggle it in the full settings.
 - **Native touch interface.** The advice panel and full settings use system fonts and controls. When you resize an iPad window, the settings and their touch targets move together.
 - **Touch and keyboard controls.** Tap “−” to hide the panel and “AI” at the screen edge to bring it back. Touch controls give you access to detailed advice, single-step assist, auto-play and full settings. F6–F11 still work with a hardware keyboard.
 
@@ -38,7 +41,7 @@ This port brings YuuLuo’s SpireAdvisor game assistant and SpireNet character m
 | Launcher | STS2 Mobile v1.4.0 with the v0.115.0 link-handler patch, arm64, minimum iOS / iPadOS 17.0 |
 | Single-player characters | Ironclad, Silent, Defect, Regent, Necrobinder and Fool |
 
-The mod was built against the actual v0.115.0 Steam installation. All 31 launcher patches passed against that game assembly. The launcher labels this build **untested** and checks its code before downloading. Game resource preparation passed on Mac. Six reference decisions, touch controls and four window sizes passed in the iPhone simulator. Device startup and live combat on this game build are pending.
+The mod was built against the actual v0.115.0 Steam installation. All 31 launcher patches passed against that game assembly. The launcher labels this build **untested** and checks its code before downloading. Game resource preparation passed on Mac. Six reference decisions, touch controls and four window sizes passed in the iPhone simulator. The M1 iPad Pro and iPhone 17 Pro reached the main menu and passed all six on-device reference decisions. The win rate beside the timer was verified in Ironclad runs on both devices.
 
 <details>
 <summary>Device tests on game v0.114.0</summary>
