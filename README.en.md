@@ -8,6 +8,8 @@ This port brings YuuLuo’s SpireAdvisor game assistant and SpireNet character m
 
 **Already on beta.1?** Download the new `SpireAdvisor-Mod.zip`, replace the existing mod via **Mods → Import from Files**, then reopen the game. Keep your current IPA and models.
 
+**First install for v0.115.0**　[Mac assistant (Apple silicon)](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.2.0-beta.2/SpireAdvisor-Assistant-Mac.zip) · [Windows assistant (x64)](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.2.0-beta.2/SpireAdvisor-Assistant-Windows.zip) · [Watch the Mac walkthrough (Mandarin)](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.2.0-beta.2/SpireAdvisor-Mac-Guide-zh.mp4)
+
 **Install with an AI assistant**　[Windows prompt](docs/install/windows.en.md#ai) · [Mac prompt](docs/install/mac.en.md#ai)
 
 **iPhone 17 Pro**
@@ -62,9 +64,7 @@ Individual live battles for every character on the six-model build remain untest
 
 ## 1. Install the prebuilt release
 
-Starting with v0.1.1, get the six character weights from [YuuLuo’s SpireNet v2.1 release](https://github.com/YuuLuo/spirenet/releases/tag/v2.1). Place the original six-role ZIP next to the installer. The installer verifies the checkpoints and converts them to ONNX on your computer when assembling the IPA. Existing v0.1.0 installations continue to work.
-
-Choose the computer you will use for installation. Each platform guide opens with a ready-to-copy AI prompt.
+Download the assistant for your computer, unzip it, double-click and choose **Start installation**. It gets the six-role model archive directly from YuuLuo, verifies the SHA-256 hashes and converts the models on your computer. It then opens the generated IPA in Sideloadly. The output folder under Downloads also contains the matching mod ZIP. [SpireNet v2.1](https://github.com/YuuLuo/spirenet/releases/tag/v2.1)
 
 | My computer | AI-assisted setup | Manual setup |
 | --- | --- | --- |
@@ -147,7 +147,7 @@ The scripts verify the six checkpoint hashes, compare each ONNX graph with its P
 | Playing day to day | Disconnect the computer once the initial game setup finishes. Inference runs on the device for all six characters, including offline. |
 | Renewing a free Apple ID signature | The signature lasts 7 days. If it expires, reinstall the same IPA over the existing app with the original Apple ID and Bundle ID using Sideloadly. Keep the app installed to preserve local saves. |
 | Automatic refresh over Wi-Fi | Pair once over USB and enable automatic refresh in Sideloadly. The computer’s refresh service must be running and the device on the same Wi-Fi for renewal. Enable Wi-Fi sync in Finder on Mac. Windows may need Bonjour. |
-| Upgrading this project | Export saves, then get both ZIPs from the same new release. Install the updated IPA over the app with the original signing team and Bundle ID, import the matching mod ZIP and confirm it is enabled. |
+| Upgrading this project | Export saves and use the assistant that matches the new game build. Install the updated IPA over the app with the original signing team and Bundle ID, import the matching mod ZIP and confirm it is enabled. |
 | A new Steam Beta | Check the compatibility table above. A successful retest can be recorded there. Launcher or AI updates depend on what changed. |
 
 A signature renewal keeps existing game resources and saves when installed in place. If you only own an iPhone or iPad, this guide still requires access to a computer for first installation. [Sideloadly refresh FAQ](https://sideloadly.io/) · [Upstream renewal and save guidance](https://github.com/MikeMikerson/sts2-ios-launcher-public#install-without-a-mac-windows)
