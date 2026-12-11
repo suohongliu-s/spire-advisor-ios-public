@@ -31,6 +31,16 @@ var weights = asset{weightsName, "https://github.com/YuuLuo/spirenet/releases/do
 var kit = asset{"SpireAdvisor-iOS-Installer.zip", release + "SpireAdvisor-iOS-Installer.zip", "d79b27090f11ba3c607a4a8a41a85cf5cf91a0a6b5228a1c822978bc62c9a52a", 32052725}
 var mod = asset{"SpireAdvisor-Mod.zip", release + "SpireAdvisor-Mod.zip", "17f124b0ee0f4936d03f348f7b3a947e9dc65a19b77944d1e90af17b55d7211e", 291555}
 
+// Companion inputs pinned by the beta.2 kit. Use the raw commit URL for
+// localization so public installs do not consume the GitHub REST API quota.
+var kitInputs = []asset{
+	{"fair-localization-eng.json", "https://raw.githubusercontent.com/YuuLuo/spire-advisor/e4e55d5c72b6e3ef425ffd2249d6d971ad799e6a/vocab/fair-localization-eng.json", "06200e3a94994feae0fcf635876dd9eefe3e27168b183b176626769147d685a8", 651550},
+	{"SpireAdvisor-encoder.zip", "https://codeload.github.com/YuuLuo/spire-advisor/zip/3c6c5f5646283cf95073fc73f9b2ef6da147a993", "9b6412df6b6b685f3d335b285cdc8b0c18e7e3e25300be7a201039af529f06f1", 2033298},
+	{"STS2Mobile-1.4.0.ipa", "https://github.com/MikeMikerson/sts2-ios-launcher-public/releases/download/v1.4.0/STS2Mobile-1.4.0.ipa", "2913cc366d72e11330e9c54fad6c04179118f0d2a82f2031cceed56f4190d315", 129737677},
+	{"Python-3.13-iOS-support.b18.tar.gz", "https://github.com/beeware/Python-Apple-support/releases/download/3.13-b18/Python-3.13-iOS-support.b18.tar.gz", "d06acf2a9c7964a8689566353a0e707402eff822037de5e29ba0e16040f7047d", 34524958},
+	{"numpy-2.5.2.post1-cp313-cp313-ios_17_0_arm64_iphoneos.whl", "https://api.anaconda.org/download/beeware/numpy/2.5.2.post1/numpy-2.5.2.post1-cp313-cp313-ios_17_0_arm64_iphoneos.whl", "9fd06cac5ce4ba16decd52c189b5046cb727a36a9a1e50dbd3cc38c512cac1a3", 5560871},
+}
+
 func pythonAsset() asset {
 	platform, hash, size := "aarch64-apple-darwin", "52721745b0fa3196e4d0381fa5c06dda1d54343b90d49d90c3bba52d1171bd98", int64(16456948)
 	if runtime.GOOS == "windows" {
@@ -247,6 +257,12 @@ func assemble(cache, outputRoot string, tell report) (string, error) {
 		}
 		files[a.Name] = path
 	}
+	for _, a := range kitInputs {
+		tell(3, a.Name)
+		if _, err := fetch(context.Background(), cache, a, func(n int64) { tell(3, fmt.Sprintf("%s · %d%%", a.Name, n*100/a.Size)) }); err != nil {
+			return "", err
+		}
+	}
 	tell(3, "Python 3.13")
 	tar := "/usr/bin/tar"
 	py := filepath.Join(tmp, "python", "bin", "python3.13")
@@ -266,7 +282,7 @@ func assemble(cache, outputRoot string, tell report) (string, error) {
 	}
 	defer os.RemoveAll(staging)
 	ipa := filepath.Join(staging, "SpireAdvisor-iOS-unsigned.ipa")
-	cmd := command(py, "-I", "-u", files[kit.Name], "--weights", files[weightsName], "--output", ipa)
+	cmd := command(py, "-I", "-u", files[kit.Name], "--inputs", cache, "--weights", files[weightsName], "--output", ipa)
 	cmd.Dir = tmp
 	cmd.Env = append(os.Environ(), "PYTHONNOUSERSITE=1", "PYTHONUTF8=1", "PIP_DISABLE_PIP_VERSION_CHECK=1", "PIP_NO_INPUT=1")
 	log, e := os.CreateTemp(cache, "install-*.log")
