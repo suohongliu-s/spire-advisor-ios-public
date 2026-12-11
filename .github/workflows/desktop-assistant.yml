@@ -1,0 +1,26 @@
+name: Test desktop installation assistant
+on:
+  workflow_dispatch:
+  push:
+    branches: [release/desktop-assistant]
+    paths: ['desktop/**', '.github/workflows/desktop-assistant.yml']
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Build and exercise the release installer on Windows x64
+        working-directory: desktop
+        env:
+          SPIREADVISOR_TEST_DOWNLOAD: '1'
+        run: |
+          go build -trimpath -buildvcs=false -ldflags="-H=windowsgui -s -w" -o SpireAdvisor-Assistant.exe .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          go test -v -timeout 35m ./...

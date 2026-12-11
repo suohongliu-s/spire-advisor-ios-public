@@ -1,0 +1,278 @@
+package main
+
+import (
+	"archive/zip"
+	"bufio"
+	"context"
+	"crypto/sha256"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+)
+
+const release = "https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.2.0-beta.2/"
+const weightsName = "STS2-v0.114.0-A10-six-roles-19M-EMA-v2.1.zip"
+
+type asset struct {
+	Name, URL, SHA string
+	Size           int64
+}
+
+var weights = asset{weightsName, "https://github.com/YuuLuo/spirenet/releases/download/v2.1/" + weightsName, "6cc8aed62173f945b78f9c3edbccd32542c607a271fb25b4e1246aa8e7bb016d", 429296040}
+var kit = asset{"SpireAdvisor-iOS-Installer.zip", release + "SpireAdvisor-iOS-Installer.zip", "d79b27090f11ba3c607a4a8a41a85cf5cf91a0a6b5228a1c822978bc62c9a52a", 32052725}
+var mod = asset{"SpireAdvisor-Mod.zip", release + "SpireAdvisor-Mod.zip", "17f124b0ee0f4936d03f348f7b3a947e9dc65a19b77944d1e90af17b55d7211e", 291555}
+
+func pythonAsset() asset {
+	platform, hash, size := "aarch64-apple-darwin", "52721745b0fa3196e4d0381fa5c06dda1d54343b90d49d90c3bba52d1171bd98", int64(16456948)
+	if runtime.GOOS == "windows" {
+		platform, hash, size = "x86_64-pc-windows-msvc", "76e0a9749c4deeb975a4b6b36d54be4e43f0c2a4c654bedab5d2e4d62dbc3006", 21299543
+	}
+	name := "cpython-3.13.9+20251014-" + platform + "-install_only_stripped.tar.gz"
+	return asset{name, "https://github.com/astral-sh/python-build-standalone/releases/download/20251014/" + name, hash, size}
+}
+func valid(path string, a asset) bool {
+	f, e := os.Open(path)
+	if e != nil {
+		return false
+	}
+	defer f.Close()
+	info, e := f.Stat()
+	if e != nil || info.Size() != a.Size {
+		return false
+	}
+	h := sha256.New()
+	_, e = io.Copy(h, f)
+	return e == nil && fmt.Sprintf("%x", h.Sum(nil)) == a.SHA
+}
+
+var client = &http.Client{Timeout: 4 * time.Minute}
+
+func fetchPart(ctx context.Context, file *os.File, a asset, start, end int64, partial bool) error {
+	req, e := http.NewRequestWithContext(ctx, "GET", a.URL, nil)
+	if e != nil {
+		return e
+	}
+	if partial {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", start, end))
+	}
+	req.Header.Set("User-Agent", "SpireAdvisor-Installer/1.0")
+	r, e := client.Do(req)
+	if e != nil {
+		return e
+	}
+	defer r.Body.Close()
+	if partial {
+		if r.StatusCode != 206 || r.Header.Get("Content-Range") != fmt.Sprintf("bytes %d-%d/%d", start, end, a.Size) {
+			return fmt.Errorf("invalid range response (%d)", r.StatusCode)
+		}
+	} else if r.StatusCode != 200 {
+		return fmt.Errorf("HTTP %d", r.StatusCode)
+	}
+	n, e := io.CopyN(io.NewOffsetWriter(file, start), r.Body, end-start+1)
+	if e != nil || n != end-start+1 {
+		return fmt.Errorf("incomplete download (%d bytes): %v", n, e)
+	}
+	return nil
+}
+func fetch(ctx context.Context, cache string, a asset, progress func(int64)) (string, error) {
+	path := filepath.Join(cache, a.Name)
+	if valid(path, a) {
+		progress(a.Size)
+		return path, nil
+	}
+	file, e := os.CreateTemp(cache, ".download-")
+	if e != nil {
+		return "", e
+	}
+	defer os.Remove(file.Name())
+	defer file.Close()
+	const chunk = int64(8 << 20)
+	for attempt := 0; attempt < 3; attempt++ {
+		if e = ctx.Err(); e != nil {
+			return "", e
+		}
+		if e = file.Truncate(0); e != nil {
+			return "", e
+		}
+		if a.Size > 64<<20 && attempt != 1 {
+			jobCtx, cancel := context.WithCancel(ctx)
+			var wg sync.WaitGroup
+			var mu sync.Mutex
+			var problem error
+			var total int64
+			tasks := make(chan int64)
+			for i := 0; i < 6; i++ {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					for start := range tasks {
+						end := min(start+chunk, a.Size) - 1
+						err := fetchPart(jobCtx, file, a, start, end, true)
+						mu.Lock()
+						if err != nil {
+							if problem == nil {
+								problem = err
+							}
+							cancel()
+						} else {
+							total += end - start + 1
+							progress(total)
+						}
+						mu.Unlock()
+					}
+				}()
+			}
+			for start := int64(0); start < a.Size && jobCtx.Err() == nil; start += chunk {
+				tasks <- start
+			}
+			close(tasks)
+			wg.Wait()
+			cancel()
+			e = problem
+		} else {
+			e = fetchPart(ctx, file, a, 0, a.Size-1, false)
+		}
+		if e == nil && valid(file.Name(), a) {
+			if e = file.Close(); e != nil {
+				return "", e
+			}
+			if e = os.Rename(file.Name(), path); e != nil && !valid(path, a) {
+				return "", e
+			}
+			progress(a.Size)
+			return path, nil
+		}
+		if e == nil {
+			e = fmt.Errorf("SHA-256 mismatch")
+		}
+	}
+	return "", fmt.Errorf("%s: %w", a.Name, e)
+}
+
+type report func(stage int, message string)
+
+func assemble(cache, outputRoot string, tell report) (string, error) {
+	if e := os.MkdirAll(cache, 0700); e != nil {
+		return "", e
+	}
+	tmp, e := os.MkdirTemp(cache, "work-")
+	if e != nil {
+		return "", e
+	}
+	defer os.RemoveAll(tmp)
+	files := map[string]string{}
+	for _, a := range []asset{kit, mod, weights, pythonAsset()} {
+		stage := 1
+		if a.Name == weightsName {
+			stage = 2
+		}
+		tell(stage, a.Name)
+		path, err := fetch(context.Background(), cache, a, func(n int64) { tell(stage, fmt.Sprintf("%s · %d%%", a.Name, n*100/a.Size)) })
+		if err != nil {
+			return "", err
+		}
+		files[a.Name] = path
+	}
+	tell(3, "Python 3.13")
+	tar := "/usr/bin/tar"
+	py := filepath.Join(tmp, "python", "bin", "python3.13")
+	if runtime.GOOS == "windows" {
+		tar = filepath.Join(os.Getenv("SystemRoot"), "System32", "tar.exe")
+		py = filepath.Join(tmp, "python", "python.exe")
+	}
+	if e = command(tar, "-xzf", files[pythonAsset().Name], "-C", tmp).Run(); e != nil {
+		return "", fmt.Errorf("Python: %w", e)
+	}
+	if e = os.MkdirAll(outputRoot, 0700); e != nil {
+		return "", e
+	}
+	staging, e := os.MkdirTemp(outputRoot, ".spire-")
+	if e != nil {
+		return "", e
+	}
+	defer os.RemoveAll(staging)
+	ipa := filepath.Join(staging, "SpireAdvisor-iOS-unsigned.ipa")
+	cmd := command(py, "-I", "-u", files[kit.Name], "--weights", files[weightsName], "--output", ipa)
+	cmd.Dir = tmp
+	cmd.Env = append(os.Environ(), "PYTHONNOUSERSITE=1", "PYTHONUTF8=1", "PIP_DISABLE_PIP_VERSION_CHECK=1", "PIP_NO_INPUT=1")
+	log, e := os.CreateTemp(cache, "install-*.log")
+	if e != nil {
+		return "", e
+	}
+	defer log.Close()
+	reader, writer := io.Pipe()
+	cmd.Stdout = io.MultiWriter(log, writer)
+	cmd.Stderr = cmd.Stdout
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s := bufio.NewScanner(reader)
+		s.Buffer(make([]byte, 4096), 1024*1024)
+		for s.Scan() {
+			line := s.Text()
+			if strings.HasPrefix(line, "Downloading ") {
+				tell(3, strings.TrimPrefix(line, "Downloading "))
+			}
+			if strings.HasPrefix(line, "Converting and checking ") {
+				tell(4, strings.TrimSuffix(strings.TrimPrefix(line, "Converting and checking "), "..."))
+			}
+		}
+		io.Copy(io.Discard, reader)
+	}()
+	e = cmd.Run()
+	writer.Close()
+	<-done
+	reader.Close()
+	if e != nil {
+		return "", fmt.Errorf("IPA generation failed. %s (%w)", filepath.Base(log.Name()), e)
+	}
+	if e = checkIPA(ipa); e != nil {
+		return "", e
+	}
+	data, e := os.ReadFile(files[mod.Name])
+	if e != nil {
+		return "", e
+	}
+	if e = os.WriteFile(filepath.Join(staging, mod.Name), data, 0600); e != nil {
+		return "", e
+	}
+	dest := filepath.Join(outputRoot, "SpireAdvisor-beta.2-"+strings.TrimPrefix(filepath.Base(staging), ".spire-"))
+	if e = os.Rename(staging, dest); e != nil {
+		return "", e
+	}
+	log.Close()
+	os.Remove(log.Name())
+	return dest, nil
+}
+func checkIPA(file string) error {
+	z, e := zip.OpenReader(file)
+	if e != nil {
+		return e
+	}
+	defer z.Close()
+	required := map[string]bool{"FullGame": false, "Info.plist": false}
+	for _, r := range []string{"DEFECT", "FOOL", "IRONCLAD", "NECROBINDER", "REGENT", "SILENT"} {
+		required["Advisor/"+r+".onnx"] = false
+	}
+	for _, f := range z.File {
+		if f.UncompressedSize64 > 0 {
+			delete(required, strings.TrimPrefix(f.Name, "Payload/FullGame.app/"))
+		}
+	}
+	if len(required) > 0 {
+		return fmt.Errorf("IPA is incomplete")
+	}
+	return nil
+}
+func command(name string, args ...string) *exec.Cmd {
+	c := exec.Command(name, args...)
+	platformProcess(c)
+	return c
+}
