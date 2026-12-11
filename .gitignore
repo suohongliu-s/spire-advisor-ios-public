@@ -20,6 +20,7 @@
 !/mobile/
 !/mobile/AdvisorBridge.mm
 !/mobile/AdvisorClient.cs
+!/mobile/StartupPropertyCache.cs
 !/mobile/advisor_runtime.py
 !/mobile/package_assets.py
 !/mobile/upstream-ios.patch
@@ -36,6 +37,7 @@
 !/tools/PublicRefs/
 !/tools/PublicRefs/PublicRefs.csproj
 !/tools/PublicRefs/Program.cs
+!/mobile/topbar-winrate.patch
 !/mobile/role-encoder.patch
 !/docs/
 !/docs/install/

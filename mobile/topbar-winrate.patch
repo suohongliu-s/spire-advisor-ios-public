@@ -1,0 +1,44 @@
+--- a/mod/src/Config.cs
++++ b/mod/src/Config.cs
+@@ -29,0 +30 @@
++    [JsonPropertyName("show_topbar_winrate")] public bool ShowTopbarWinrate { get; set; } = true;
+@@ -86,0 +88 @@
++        ShowTopbarWinrate = d.ShowTopbarWinrate;
+--- a/mod/src/Ui/SettingsPanel.cs
++++ b/mod/src/Ui/SettingsPanel.cs
+@@ -144,0 +145,4 @@
++        AddTogglePill(toggleRow1, zh ? "顶栏实时胜率" : "Top-Bar Win Rate",
++            () => _cfg.ShowTopbarWinrate,
++            v => { _cfg.ShowTopbarWinrate = v; NotifyChanged(immediateSave: true); });
++
+--- a/mod/src/Advisor/Advisor.cs
++++ b/mod/src/Advisor/Advisor.cs
+@@ -31,0 +32,3 @@
++    private readonly TopBarWinRate _topBarWinRate;
++    private RunState? _displayedRun;
++    private RunState? _requestedRun;
+@@ -100,0 +104 @@
++        _topBarWinRate = new TopBarWinRate(cfg.ShowTopbarWinrate);
+@@ -155,0 +160 @@
++            SyncTopBar();
+@@ -379,0 +385 @@
++        _requestedRun = _displayedRun;
+@@ -519,0 +526,14 @@
++    private void SyncTopBar()
++    {
++        var manager = RunManager.Instance;
++        var run = manager?.IsInProgress == true ? manager.DebugOnlyGetState() : null;
++        if (run?.Players.Count != 1) run = null;
++        if (!ReferenceEquals(run, _displayedRun) || !_client.Connected)
++        {
++            _topBarWinRate.SetWinRate(null);
++            _displayedRun = run;
++        }
++        _topBarWinRate.Enabled = _cfg.ShowTopbarWinrate;
++        _topBarWinRate.Sync(run != null);
++    }
++
+@@ -543,0 +564,3 @@
++        if (_displayedRun != null && ReferenceEquals(_requestedRun, _displayedRun) &&
++            Num(reply["pwin"]) is double pwin)
++            _topBarWinRate.SetWinRate(pwin);

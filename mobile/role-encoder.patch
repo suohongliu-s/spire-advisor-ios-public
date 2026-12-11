@@ -104,8 +104,9 @@
      private readonly SettingsPanel _settings;
 --- a/mod/src/Entry.cs
 +++ b/mod/src/Entry.cs
-@@ -56,6 +56,8 @@
+@@ -56,6 +56,9 @@
              Harmony h = new Harmony("yuuluo.spireadvisor");
++            TryInstallPatch("StartupPropertyCache", () => StartupPropertyCache.Install(h));
              TryInstallPatch("SelectionCapture", () => SelectionCapture.Install(h));
              TryInstallPatch("IntentTracker", () => IntentTracker.Install(h));
 +            TryInstallPatch("PreviewCloneGuard", () => PreviewCloneGuard.Install(h));
