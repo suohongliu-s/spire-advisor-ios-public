@@ -290,6 +290,18 @@ func assemble(cache, outputRoot string, tell report) (string, error) {
 		return "", e
 	}
 	defer log.Close()
+	if runtime.GOOS == "darwin" {
+		// The kit creates a copy-based venv when dependencies are missing.
+		// Portable macOS Python resolves libpython relative to its executable,
+		// so install the pinned converter in the extracted, disposable prefix.
+		tell(3, "PyTorch / ONNX")
+		deps := command(py, "-I", "-m", "pip", "install", "--only-binary=:all:", "torch==2.9.1", "numpy==2.3.5", "onnx==1.23.2", "onnxruntime==1.32.0", "zstandard==0.25.0")
+		deps.Dir, deps.Env = tmp, cmd.Env
+		deps.Stdout, deps.Stderr = log, log
+		if e = deps.Run(); e != nil {
+			return "", fmt.Errorf("Python dependencies: %s (%w)", filepath.Base(log.Name()), e)
+		}
+	}
 	reader, writer := io.Pipe()
 	cmd.Stdout = io.MultiWriter(log, writer)
 	cmd.Stderr = cmd.Stdout
