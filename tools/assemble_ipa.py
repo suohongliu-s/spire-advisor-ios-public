@@ -1,4 +1,4 @@
-"""Entry point of the precompiled release ZIP. Requires desktop Python 3.9+."""
+"""Entry point of the precompiled release ZIP. Use 64-bit desktop Python 3.13."""
 import argparse
 from contextlib import ExitStack
 import gzip
@@ -8,16 +8,21 @@ from pathlib import Path
 import plistlib
 import shutil
 import sys
+import subprocess
 import tarfile
 import tempfile
 import urllib.request
 import zipfile
+
+import local_models
 
 APP = "Payload/FullGame.app/"
 LAUNCHER = "STS2Mobile-1.4.0.ipa"
 PYTHON = "Python-3.13-iOS-support.b18.tar.gz"
 NUMPY = "numpy-2.5.2.post1-cp313-cp313-ios_17_0_arm64_iphoneos.whl"
 INPUTS = {
+    "SpireAdvisor-encoder.zip": ("https://codeload.github.com/YuuLuo/spire-advisor/zip/" + local_models.ENCODER_REV,
+                               "9b6412df6b6b685f3d335b285cdc8b0c18e7e3e25300be7a201039af529f06f1"),
     LAUNCHER: ("https://github.com/MikeMikerson/sts2-ios-launcher-public/releases/download/v1.4.0/" + LAUNCHER,
                "2913cc366d72e11330e9c54fad6c04179118f0d2a82f2031cceed56f4190d315"),
     PYTHON: ("https://github.com/beeware/Python-Apple-support/releases/download/3.13-b18/" + PYTHON,
@@ -55,11 +60,16 @@ def write_entry(out, name, data, mode):
     out.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=6)
 
 
-def assemble(kit_path, output, inputs=None):
+def assemble(kit_path, output, inputs=None, weights=None):
     if output.exists():
         raise FileExistsError(f"{output} already exists. Choose a new --output path.")
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp, ExitStack() as stack:
         temp = Path(tmp)
+        kit = stack.enter_context(zipfile.ZipFile(kit_path))
+        specs = json.loads(kit.read("weights-v2.1.json"))
+        location = weights if weights is not None else kit_path.resolve().parent / local_models.BUNDLE_NAME
+        checkpoints = local_models.read_checkpoints(location, specs, temp, digest)
+        encoder = get_input("SpireAdvisor-encoder.zip", inputs, temp)
         launcher = stack.enter_context(zipfile.ZipFile(get_input(LAUNCHER, inputs, temp)))
         archive = get_input(PYTHON, inputs, temp)
         wheel = stack.enter_context(zipfile.ZipFile(get_input(NUMPY, inputs, temp)))
@@ -67,7 +77,6 @@ def assemble(kit_path, output, inputs=None):
         with gzip.open(archive, "rb") as source, (temp / "runtime.tar").open("xb") as dest:
             shutil.copyfileobj(source, dest, 1024 * 1024)
         python = stack.enter_context(tarfile.open(temp / "runtime.tar", "r:"))
-        kit = stack.enter_context(zipfile.ZipFile(kit_path))
         manifest = json.loads(kit.read("manifest.json"))
         result = temp / "assembled.ipa"
         written = set()
@@ -99,6 +108,12 @@ def assemble(kit_path, output, inputs=None):
                     raise ValueError("Invalid app member: " + dest)
                 write_entry(out, name, data, mode)
                 written.add(name)
+            for role, model in local_models.export_models(kit, specs, checkpoints, encoder, temp):
+                name = APP + "Advisor/" + role + ".onnx"
+                if name in written:
+                    raise ValueError("Model already present before local conversion: " + role)
+                write_entry(out, name, model.read_bytes(), 0o644)
+                written.add(name)
         # Exclusive creation also protects an output created by a concurrent run.
         with output.open("xb") as dest:
             try:
@@ -113,10 +128,11 @@ def assemble(kit_path, output, inputs=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--inputs", type=Path, help="Use a folder with the three original downloads, for offline assembly.")
+    parser.add_argument("--inputs", type=Path, help="Read the four pinned launcher, runtime and encoder archives from this folder.")
+    parser.add_argument("--weights", type=Path, help="Official six-role ZIP or folder of the six original .pt files.")
     parser.add_argument("--output", type=Path, default=Path("SpireAdvisor-iOS-unsigned.ipa"))
     args = parser.parse_args()
     try:
-        assemble(Path(sys.argv[0]), args.output, args.inputs)
-    except (OSError, ValueError, zipfile.BadZipFile, tarfile.TarError) as exc:
+        assemble(Path(sys.argv[0]), args.output, args.inputs, args.weights)
+    except (OSError, ValueError, subprocess.CalledProcessError, zipfile.BadZipFile, tarfile.TarError) as exc:
         parser.exit(1, str(exc) + "\n")

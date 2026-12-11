@@ -55,6 +55,8 @@ Individual live battles for every character on the six-model build remain untest
 
 ## 1. Install the prebuilt release
 
+Starting with v0.1.1, get the six character weights from [YuuLuo’s SpireNet v2.1 release](https://github.com/YuuLuo/spirenet/releases/tag/v2.1). Place the original six-role ZIP next to the installer. The installer verifies the checkpoints and converts them to ONNX on your computer when assembling the IPA. Existing v0.1.0 installations continue to work.
+
 Choose the computer you will use for installation. Each platform guide opens with a ready-to-copy AI prompt.
 
 | My computer | AI-assisted setup | Manual setup |
