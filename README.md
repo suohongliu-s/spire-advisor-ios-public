@@ -8,6 +8,8 @@
 
 **已装 beta.1？** 下载新版 `SpireAdvisor-Mod.zip`，在启动器 **Mods → Import from Files** 里确认替换，然后重开游戏。原 IPA 和模型可以继续用。
 
+**首次安装 v0.115.0**　[下载 Mac 助手（Apple 芯片）](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.2.0-beta.2/SpireAdvisor-Assistant-Mac.zip) · [下载 Windows 助手（x64）](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.2.0-beta.2/SpireAdvisor-Assistant-Windows.zip) · [观看 Mac 中文安装视频](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.2.0-beta.2/SpireAdvisor-Mac-Guide-zh.mp4)
+
 **让 AI 帮我安装**　[Windows 提示词](docs/install/windows.zh.md#ai) · [Mac 提示词](docs/install/mac.zh.md#ai)
 
 **iPhone 17 Pro 实机**
@@ -62,9 +64,7 @@
 
 ## 一、使用发布包（免编译）
 
-从 v0.1.1 起，六个角色的权重请从 [YuuLuo 的 SpireNet v2.1 发布页](https://github.com/YuuLuo/spirenet/releases/tag/v2.1) 下载。把作者的六角色合集 ZIP 放在安装 ZIP 旁，安装器会校验原始权重，在你的电脑上转换为 ONNX 并组装 IPA。装过 v0.1.0 的玩家可以继续使用已有安装。
-
-按你用来安装的电脑选一行。每个平台都有独立教程，打开后先看到可复制的 AI 提示词。
+选自己的电脑下载助手，解压后双击，点 **开始安装**。助手会从 YuuLuo 的原发布页下载六角色模型，核对 SHA-256，在你的电脑上转换并生成 IPA，随后打开 Sideloadly。配套模组 ZIP 也在「下载」里的同一结果文件夹。 [SpireNet v2.1](https://github.com/YuuLuo/spirenet/releases/tag/v2.1)
 
 | 我的电脑 | 交给 AI | 自己操作 |
 | --- | --- | --- |
@@ -145,7 +145,7 @@ python mobile/package_assets.py --launcher "$LAUNCHER_APP" --python "$PYTHON_XCF
 | 日常游玩 | 首次资源准备完成后可以断开电脑。六角色 AI 在设备本地推理，离线也能给建议。 |
 | 免费 Apple ID 续签 | 签名有效期为 7 天。到期打不开时，用相同 Apple ID 和 Bundle ID 通过 Sideloadly 覆盖安装原 IPA。保留应用，卸载会删除本机存档。 |
 | 用 Wi-Fi 自动续签 | 首次用 USB 配对，在 Sideloadly 启用自动刷新。续签时让电脑运行其后台服务，并与设备处于同一 Wi-Fi。Mac 在 Finder 开启 Wi-Fi 同步；Windows 按需安装 Bonjour。 |
-| 更新本项目 | 先导出存档，再取与游戏构建相符的同一 Release 的两个 ZIP，并把作者的模型 ZIP 放在安装器旁。沿用签名团队和 Bundle ID 覆盖安装新版 IPA，然后导入同版 Mod ZIP 并确认启用。 |
+| 更新本项目 | 先导出存档，再用与目标游戏构建匹配的助手生成 IPA 和模组 ZIP。沿用签名团队和 Bundle ID 覆盖安装新版 IPA，然后导入同版 Mod ZIP 并确认启用。 |
 | Steam 推送新 Beta | 先查顶部兼容表。新构建通过复测即可更新兼容表；启动器或 AI 是否要发新版取决于实际变化。 |
 
 续签后可以继续使用已有游戏资源和存档。仅有 iPhone 或 iPad 的用户，当前教程仍需要借用电脑完成首次安装。[Sideloadly 续签说明](https://sideloadly.io/) · [启动器的存档与覆盖安装说明](https://github.com/MikeMikerson/sts2-ios-launcher-public#install-without-a-mac-windows)
