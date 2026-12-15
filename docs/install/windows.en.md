@@ -4,25 +4,25 @@
 
 This guide is for the **v0.115.0** iOS prerelease. For game v0.114.0 use [v0.1.1](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/tag/v0.1.1).
 
-**Already on beta.1?** Download the new `SpireAdvisor-Mod.zip`, replace the existing mod via **Mods → Import from Files**, then reopen the game. Keep your current IPA and models. [Release](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/tag/v0.2.0-beta.2)
+**Untested prerelease.** Export your saves first. Use the new assistant to generate an IPA, install it over the existing app with the same signing team and Bundle ID, then import the matching mod ZIP. [Release](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/tag/v0.3.0-beta.1)
 
 <a name="ai"></a>
 ## Let AI help
 
 ```text
-Help me install SpireAdvisor for Steam v0.115.0 (27301894) on my iPhone or iPad using Windows (x64). Use the desktop assistant at https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.2.0-beta.2/SpireAdvisor-Assistant-Windows.zip. For a fresh install, extract it, open SpireAdvisor-Assistant.exe, and choose Start installation. Use Sideloadly for signing. I will enter my credentials. Transfer SpireAdvisor-Mod.zip to Files and import it in STS2 Mobile. If upgrading from beta.1, only replace the mod ZIP and reopen.
+Help me install SpireAdvisor for Steam v0.115.0 (27301894) on my iPhone or iPad using Windows (x64). Use the desktop assistant at https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.3.0-beta.1/SpireAdvisor-Assistant-Windows.zip. Extract it, open SpireAdvisor-Assistant.exe, and choose Start installation. For upgrades, export my saves first and keep the same signing team and Bundle ID. Use Sideloadly for signing. I will enter my credentials. Transfer SpireAdvisor-Mod.zip to Files and import it in STS2 Mobile.
 ```
 
 <a name="manual"></a>
 ## Install it yourself
 
-1. Download [SpireAdvisor-Assistant-Windows.zip](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.2.0-beta.2/SpireAdvisor-Assistant-Windows.zip) for **Windows (x64)**, extract it and double-click **SpireAdvisor-Assistant.exe**. The controls open in your default browser.
+1. Download [SpireAdvisor-Assistant-Windows.zip](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.3.0-beta.1/SpireAdvisor-Assistant-Windows.zip) for **Windows (x64)**, extract it and double-click **SpireAdvisor-Assistant.exe**. The controls open in your default browser.
 2. Click **Start installation**. The assistant downloads the models from [the author's release](https://github.com/YuuLuo/spirenet/releases/tag/v2.1), checks the files, prepares Python and builds the IPA locally. Leave the assistant open until this finishes.
 3. Connect and unlock the device over USB. In **Sideloadly**, select it, enter your Apple ID and click **Start**. If prompted, [install Sideloadly](https://sideloadly.io/), then click **Open Sideloadly again**. On Windows, install the Apple drivers required by the Sideloadly download page. If the IPA is not selected, click **Show output folder** and drag the IPA into Sideloadly.
-4. On the iPhone or iPad, use Safari to [download SpireAdvisor-Mod.zip](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.2.0-beta.2/SpireAdvisor-Mod.zip). Keep it zipped. Open STS2 Mobile with the Steam account that owns the game, prepare the public-beta build, then choose **Mods → Import from Files → Add code mod**. Enable the mod and reopen. [Device setup and first launch](../../README.en.md#first-launch)
+4. On the iPhone or iPad, use Safari to [download SpireAdvisor-Mod.zip](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.3.0-beta.1/SpireAdvisor-Mod.zip). Keep it zipped. Open STS2 Mobile with the Steam account that owns the game, prepare the public-beta build, then choose **Mods → Import from Files → Add code mod**. Enable the mod and tap **Play**. [Device setup and first launch](../../README.en.md#first-launch)
 
 For an existing installation, export saves first and keep the same signing team and bundle identifier.
 
 The Windows executable has no Authenticode signature.
 
-Downloads, integrity checks, six model conversions and IPA assembly were tested on a clean Windows Server 2025 x64 runner. USB signing and installation on a physical device from Windows still need verification.
+The Windows assistant for this prerelease has not been run or tested with a device.

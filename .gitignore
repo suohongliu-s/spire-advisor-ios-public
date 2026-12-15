@@ -25,10 +25,6 @@
 !/mobile/package_assets.py
 !/mobile/upstream-ios.patch
 !/mobile/LICENSE-SpireAdvisor
-!/mobile/TouchHud.cs
-!/mobile/TouchOverlay.mm
-!/mobile/TouchSettings.mm
-!/mobile/SettingsBindings.cs
 !/tools/assemble_ipa.py
 !/tools/build_mod.py
 !/tools/build_models.py
@@ -37,8 +33,6 @@
 !/tools/PublicRefs/
 !/tools/PublicRefs/PublicRefs.csproj
 !/tools/PublicRefs/Program.cs
-!/mobile/topbar-winrate.patch
-!/mobile/role-encoder.patch
 !/docs/
 !/docs/install/
 !/docs/install/windows.zh.md
@@ -53,11 +47,8 @@
 !/docs/images/iphone-controls.jpg
 !/docs/images/iphone-settings.jpg
 !/tools/local_models.py
-!/mobile/launcher-v1.4.0.patch
 !/.github/
 !/.github/workflows/
-!/.github/workflows/launcher.yml
-!/tools/launcher_delta.py
 !/tools/build_release_kit.py
 
 !/desktop/
