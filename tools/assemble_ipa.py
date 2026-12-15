@@ -7,29 +7,27 @@ import json
 from pathlib import Path
 import plistlib
 import shutil
-import sys
 import subprocess
+import sys
 import tarfile
 import tempfile
 import urllib.request
 import zipfile
 
-import launcher_delta
 import local_models
 
 APP = "Payload/FullGame.app/"
-LAUNCHER = "STS2Mobile-1.4.0.ipa"
+LAUNCHER = "STS2Mobile-1.5.0.ipa"
 PYTHON = "Python-3.13-iOS-support.b18.tar.gz"
 NUMPY = "numpy-2.5.2.post1-cp313-cp313-ios_17_0_arm64_iphoneos.whl"
 BASELINE = "fair-localization-eng.json"
 INPUTS = {
-    BASELINE: ("https://api.github.com/repos/YuuLuo/spire-advisor/contents/vocab/" + BASELINE +
-               "?ref=e4e55d5c72b6e3ef425ffd2249d6d971ad799e6a",
+    BASELINE: ("https://raw.githubusercontent.com/YuuLuo/spire-advisor/e4e55d5c72b6e3ef425ffd2249d6d971ad799e6a/vocab/" + BASELINE,
                "06200e3a94994feae0fcf635876dd9eefe3e27168b183b176626769147d685a8"),
     "SpireAdvisor-encoder.zip": ("https://codeload.github.com/YuuLuo/spire-advisor/zip/" + local_models.ENCODER_REV,
                                "9b6412df6b6b685f3d335b285cdc8b0c18e7e3e25300be7a201039af529f06f1"),
-    LAUNCHER: ("https://github.com/MikeMikerson/sts2-ios-launcher-public/releases/download/v1.4.0/" + LAUNCHER,
-               "2913cc366d72e11330e9c54fad6c04179118f0d2a82f2031cceed56f4190d315"),
+    LAUNCHER: ("https://github.com/MikeMikerson/sts2-ios-launcher-public/releases/download/v1.5.0/" + LAUNCHER,
+               "2825a9fd564d39c670d7f313ca98a37ead46df3144dfb3f9e464cee221ca0496"),
     PYTHON: ("https://github.com/beeware/Python-Apple-support/releases/download/3.13-b18/" + PYTHON,
              "d06acf2a9c7964a8689566353a0e707402eff822037de5e29ba0e16040f7047d"),
     NUMPY: ("https://api.anaconda.org/download/beeware/numpy/2.5.2.post1/" + NUMPY,
@@ -51,8 +49,6 @@ def get_input(name, folder, temp):
     if not folder:
         print("Downloading " + name, flush=True)
         headers = {"User-Agent": "SpireAdvisor-iOS-installer/0.2"}
-        if name == BASELINE:
-            headers["Accept"] = "application/vnd.github.raw+json"
         req = urllib.request.Request(url, headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=90) as response, path.open("xb") as dest:
@@ -97,14 +93,6 @@ def assemble(kit_path, output, inputs=None, weights=None):
             shutil.copyfileobj(source, dest, 1024 * 1024)
         python = stack.enter_context(tarfile.open(temp / "runtime.tar", "r:"))
         converter = local_models.converter_python(temp)
-        for part in ("launcher_delta.py", "host.json", "host.zst"):
-            with kit.open(part) as src, (temp / part).open("xb") as dst:
-                shutil.copyfileobj(src, dst)
-        host = temp / "original-host"
-        with launcher.open(launcher_delta.MEMBER) as src, host.open("xb") as dst:
-            shutil.copyfileobj(src, dst)
-        rebuilt = temp / "updated-host"
-        subprocess.run([converter, str(temp / "launcher_delta.py"), "apply", str(host), str(temp), str(rebuilt)], check=True)
         manifest = json.loads(kit.read("manifest.json"))
         result = temp / "assembled.ipa"
         written = set()
@@ -112,7 +100,7 @@ def assemble(kit_path, output, inputs=None, weights=None):
             for entry in launcher.infolist():
                 if entry.is_dir():
                     continue
-                data = rebuilt.read_bytes() if entry.filename == launcher_delta.MEMBER else launcher.read(entry)
+                data = launcher.read(entry)
                 if entry.filename == APP + "Info.plist":
                     info = plistlib.loads(data)
                     info["MinimumOSVersion"] = "17.0"

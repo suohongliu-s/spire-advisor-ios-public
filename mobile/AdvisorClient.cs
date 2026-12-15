@@ -38,7 +38,7 @@ public sealed class AdvisorClient : IDisposable
     private Request? pending;
     private JsonObject? reply;
     private long replySerial;
-    public AdvisorClient(string host, int port) {
+    public AdvisorClient() {
         new Thread(Run) { IsBackground = true, Name = "SpireAdvisor.local" }.Start();
     }
     public void Post(Request request) {

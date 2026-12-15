@@ -75,7 +75,7 @@ def build(args):
                         "-F", args.python / slice_name, "-F", args.ort / slice_name, "-framework", "Foundation",
                         "-framework", "Python", "-framework", "onnxruntime",
                         "-Wl,-install_name,@rpath/AdvisorBridge.framework/AdvisorBridge", "-Wl,-rpath,@loader_path/..",
-                        src / "AdvisorBridge.mm", src / "TouchOverlay.mm", src / "TouchSettings.mm", "-framework", "UIKit", "-framework", "CoreGraphics", "-framework", "QuartzCore", "-o", bridge / "AdvisorBridge"], check=True)
+                        src / "AdvisorBridge.mm", "-o", bridge / "AdvisorBridge"], check=True)
         app.rename(args.output)
 
 

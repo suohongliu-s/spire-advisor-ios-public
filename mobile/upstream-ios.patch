@@ -1,304 +1,1409 @@
 --- a/mod/src/Entry.cs
 +++ b/mod/src/Entry.cs
-@@ -37,7 +37,7 @@
-             // Logs, decision logs, frame dumps, and Workshop-safe configs live outside the game's save directory.
+@@ -18,7 +18,7 @@
+ /// <summary>
+ /// Mod entry point (ModManager calls Init once on the main thread during game startup).
+ /// Installs read-only Harmony prefixes (selection prompt capture, intent tracker, input log, optional background guard),
+-/// starts the optional managed local Python inference server in the background (auto-exits when the game closes),
++/// starts on-device inference when the game is ready,
+ /// then attaches the HUD overlay, Top-K highlighter, and advisor loop after game startup completes.
+ /// Never modifies game rules, saves, or RNG; auto-play and single-step assist are disabled by default.
+ /// </summary>
+@@ -42,7 +42,6 @@
+     public static string ModDir = "";
+     public static string DataDir = "";
+     public static Config Config = null!;
+-    public static ManagedServer? Server;
+     public static AdvisorLoop? Loop;
+ 
+     public static void Init()
+@@ -53,12 +52,12 @@
+             // Logs, decision logs, frame dumps, persistent models/, and Workshop-safe configs live outside the game's save directory.
              string? envLogDir = System.Environment.GetEnvironmentVariable("SPIRE_ADVISOR_LOG_DIR");
              string dataDir = string.IsNullOrEmpty(envLogDir)
 -                ? Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "SpireAdvisor")
 +                ? ProjectSettings.GlobalizePath("user://SpireAdvisor")
                  : envLogDir;
+             DataDir = dataDir;
              Log.Open(dataDir);
-
-@@ -112,7 +112,7 @@
+ 
+-            string configPath = ResolveConfigPath(ModDir, dataDir);
++            string configPath = Path.Combine(dataDir, "SpireAdvisor.config.json");
+             try
+             {
+                 Config = Config.Load(configPath);
+@@ -68,14 +67,10 @@
+                 Log.Warn($"config load failed ({configPath}), using defaults: {ce.Message}");
+                 Config = new Config();
+             }
+-            Log.Info($"SpireAdvisor {Version} init: mod dir {ModDir}, data dir {dataDir}, config {configPath}, server {Config.ServerHost}:{Config.ServerPort}, autoManage={Config.AutoManageServer}");
+-
+-            // Start the managed local Python server early in the background so it warms up while the game boots.
+-            Server = new ManagedServer(Config, ModDir, dataDir);
++            Log.Info($"SpireAdvisor {Version} · iOS on-device inference");
+             AppDomain.CurrentDomain.ProcessExit += (_, _) => Shutdown();
+-            Server.Start();
+-
+             Harmony h = new Harmony("yuuluo.spireadvisor");
++            TryInstallPatch("StartupPropertyCache", () => StartupPropertyCache.Install(h));
+             TryInstallPatch("SelectionCapture", () => SelectionCapture.Install(h));
+             TryInstallPatch("IntentTracker", () => IntentTracker.Install(h));
+             TryInstallPatch("PreviewCloneGuard", () => PreviewCloneGuard.Install(h));
+@@ -102,11 +97,6 @@
+             Loop?.Dispose();
+         }
+         catch { }
+-        try
+-        {
+-            Server?.Stop();
+-        }
+-        catch { }
+     }
+ 
+     private static void TryInstallPatch(string name, Action install)
+@@ -154,13 +144,13 @@
              await game.GameStartupComplete;
              string version = ReleaseInfoManager.Instance?.ReleaseInfo?.Version ?? "unknown";
              Labels.Detect(Config.Language);
 -            FrameSource frames = new FrameSource(Path.Combine(ModDir, "vocab"), version);
-+            FrameSource frames = new FrameSource(SpireAdvisor.Net.AdvisorClient.Resources, version);
++            FrameSource frames = new FrameSource(AdvisorClient.Resources, version);
              Log.Info($"vocabulary 0x{frames.VocabHash:X8} catalog 0x{unchecked((uint)frames.CatalogHash):X8} for game {version}; language {(Labels.Chinese ? "zh" : "en")}; moddedModels={frames.ModdedModelCount}");
              tree ??= (SceneTree)Engine.GetMainLoop();
              string lang = LocManager.Instance?.Language ?? "";
-@@ -121,11 +121,11 @@
-             Loop = new AdvisorLoop(Config, configPath, frames, tree.Root);
+             TryLoadFonts(game, lang);
+             Log.Info($"fonts: game language {lang}, hud body {Ui.Hud.BodyFont?.ResourcePath ?? "-"}, bold {Ui.Hud.BoldFont?.ResourcePath ?? "-"}");
+-            Loop = new AdvisorLoop(Config, configPath, frames, tree.Root, Server);
++            Loop = new AdvisorLoop(Config, configPath, frames, tree.Root);
              Loop.Assist = Assist.Apply;
+             tree.Root.TreeExiting += Shutdown;
              tree.Connect(SceneTree.SignalName.ProcessFrame, Callable.From(Loop.OnFrame));
--            Log.Info("advisor started");
-+            Log.Info("advisor started"); GD.Print("SpireAdvisor: game HUD attached.");
-         }
-         catch (Exception e)
-         {
--            Log.Error("start failed: " + e);
-+            Log.Error("start failed: " + e); GD.PushError("SpireAdvisor startup: " + e);
-             ShowStartupErrorBanner(tree ?? Engine.GetMainLoop() as SceneTree, e);
-         }
-     }
---- a/mod/src/Advisor/Advisor.cs
-+++ b/mod/src/Advisor/Advisor.cs
-@@ -96,8 +96,7 @@
-         _assistKey = ParseKeyOrDefault(cfg.AssistKey, Key.F9);
-         _autoplayKey = ParseKeyOrDefault(cfg.AutoplayKey, Key.F10);
-         _settingsKey = ParseKeyOrDefault(cfg.SettingsKey, Key.F11);
--        _hud = new Hud(root, cfg.HudScale, new Vector2(cfg.HudX, cfg.HudY), cfg.StartVisible, cfg.StartDetailed);
--        _hud.SetKeysHint(cfg.DetailKey, cfg.ToggleKey, cfg.SettingsKey);
-+        _hud = new Hud(cfg.StartVisible, cfg.StartDetailed);
-         _marks = new Highlighter(root, cfg.HudScale) { Enabled = cfg.HighlightEnabled };
-         _settings = new SettingsPanel(
-             root,
-@@ -123,13 +122,6 @@
-             RefreshBackgroundGuard();
-             Render();
-         };
--        _hud.OpenSettings = () => _settings.Toggle();
--        _hud.Moved = p =>
--        {
--            _cfg.HudX = p.X;
--            _cfg.HudY = p.Y;
--            _cfg.Save(_configPath);
--        };
-     }
-
-     private void RefreshBackgroundGuard()
-@@ -156,6 +148,8 @@
-             }
-             double now = _clock.Elapsed.TotalMilliseconds;
-             Keys();
-+            _settings.Tick(now);
-+            _hud.Flush(_settings.Visible, _marks.Enabled, _cfg.AssistClickEnabled, _autoPlay.Enabled);
-             CheckReconnect();
-             PollReply();
-             RefreshMarks(now);
-@@ -166,8 +160,9 @@
-                 _nextScan = now + _cfg.ScanIntervalMs;
-                 Step(now);
-             }
--            _settings.Tick(now);
-+
-             _autoPlay.Tick(this, now, suppressHoverClear: _settings.Visible);
-+            _hud.Flush(_settings.Visible, _marks.Enabled, _cfg.AssistClickEnabled, _autoPlay.Enabled);
-             _lastError = "";
-         }
-         catch (Exception e)
-@@ -203,6 +198,8 @@
-
-     private void Keys()
+--- a/mod/src/Advisor/FrameSource.cs
++++ b/mod/src/Advisor/FrameSource.cs
+@@ -47,6 +47,7 @@
+         | ResetFlag.Calc6Truth
+         | ResetFlag.Calc6r6Truth;
+ 
++    private readonly Dictionary<string, int> roleFlags = new(StringComparer.Ordinal);
+     public readonly VocabSet Vocab;
+     public readonly int CatalogHash;
+     public readonly ObsEncoder Encoder;
+@@ -64,6 +65,9 @@
+ 
+     public FrameSource(string vocabDir, string gameVersion)
      {
-+        int touch = Hud.advisor_hud_command();
-+        if (touch != 0) GD.Print("SpireAdvisor: touch control ", touch);
-         bool h = Input.IsKeyPressed(_highlightKey);
-         bool d = Input.IsKeyPressed(_detailKey);
-         bool t = Input.IsKeyPressed(_toggleKey);
-@@ -211,7 +208,7 @@
-         bool st = Input.IsKeyPressed(_settingsKey);
-         bool esc = Input.IsKeyPressed(Key.Escape);
-
--        if (h && !_highlightDown)
-+        if ((h && !_highlightDown) || touch == 3)
-         {
-             _marks.Enabled = !_marks.Enabled;
-             _cfg.HighlightEnabled = _marks.Enabled;
-@@ -220,21 +217,21 @@
-             _settings.RefreshFromConfig();
-             Render();
-         }
--        if (t && !_toggleDown)
-+        if ((t && !_toggleDown) || touch == 1)
-         {
-             _hud.Toggle();
-             Render();
-         }
--        if (d && !_detailDown)
-+        if ((d && !_detailDown) || touch == 2)
-         {
-             _hud.ToggleDetail();
-             Render();
-         }
--        if (a && !_assistDown && _cfg.AssistClickEnabled)
-+        if (((a && !_assistDown) || touch == 5) && _cfg.AssistClickEnabled)
-         {
-             AssistTop();
-         }
--        if (ap && !_autoplayDown)
-+        if ((ap && !_autoplayDown) || touch == 6)
-         {
-             _autoPlay.Enabled = !_autoPlay.Enabled;
-             _autoPlay.ResetPending();
-@@ -243,7 +240,7 @@
-             _settings.RefreshFromConfig();
-             Render();
-         }
--        if (st && !_settingsDown)
-+        if ((st && !_settingsDown) || touch == 4)
-         {
-             _settings.Toggle();
-         }
-@@ -553,7 +550,7 @@
++        var roles = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(vocabDir, "roles.json")))!.AsObject();
++        foreach (var (role, spec) in roles)
++            roleFlags.Add(role, spec!["reset_flags"]!.GetValue<int>());
+         string vp = Path.Combine(vocabDir, "vocab.json");
+         string cp = Path.Combine(vocabDir, "catalog.json");
+         Vocab = VocabSet.FromJson(CanonicalJson.ParseFile(vp));
+@@ -199,6 +203,13 @@
+     /// <summary>Encodes an OBS frame; the bytes are copied (the encoder reuses its buffer).</summary>
+     public byte[] Encode(Decision d, int episodeId, int stepId, int autoSteps)
      {
-         if (!_client.Connected)
++        var players = d.Episode?.Run.Players;
++        if (players == null || players.Count != 1)
++            throw new InvalidOperationException("Local advice requires a single-player run.");
++        var character = players[0].Character.Id.Entry;
++        if (!roleFlags.TryGetValue(character, out int flags))
++            throw new InvalidOperationException($"Missing specialist model for {character}");
++        SetResetFlags(flags);
+         if (!DrawKnowledgeTracker.IsFullyInstalled)
          {
--            _hud.SetStatus((Labels.Chinese ? "未连接推理服务（自动重连中）" : "inference server not connected (retrying) ") + _cfg.ServerHost + ":" + _cfg.ServerPort);
-+            _hud.SetStatus(_client.Status);
-             return;
-         }
-         _hud.SetStatus(busy);
+             Encoder.Options.KnownDrawPositions = false;
 --- a/mod/src/Ui/SettingsPanel.cs
 +++ b/mod/src/Ui/SettingsPanel.cs
-@@ -11,7 +11,7 @@
- /// Exposes every timing/delay parameter with slider + step buttons, speed presets, quick toggles,
- /// live immediate application, debounced persistence to SpireAdvisor.config.json, and Reset Defaults.
- /// </summary>
--public sealed class SettingsPanel
-+public sealed partial class SettingsPanel
- {
-     private readonly Config _cfg;
+@@ -4,29 +4,8 @@
+ using MegaCrit.Sts2.Core.ControllerInput;
+ using MegaCrit.Sts2.Core.Nodes.CommonUi;
+ using SpireAdvisor.Decisions;
+-using SpireAdvisor.Net;
+ 
+ namespace SpireAdvisor.Ui;
+-
+-public readonly struct ModelOption
+-{
+-    public readonly string Id;
+-    public readonly string File;
+-    public readonly string Character;
+-    public readonly bool Active;
+-    public readonly bool Failed;
+-    public readonly bool IsDread;
+-
+-    public ModelOption(string file, string character, bool active, bool failed, string? id = null, bool isDread = false)
+-    {
+-        Id = string.IsNullOrEmpty(id) ? file : id;
+-        File = file;
+-        Character = character;
+-        Active = active;
+-        Failed = failed;
+-        IsDread = isDread;
+-    }
+-}
+ 
+ /// <summary>
+ /// In-game Settings overlay (Layer 95, toggled via HUD header button or F11, closed via Esc/F11).
+@@ -41,25 +20,11 @@
      private readonly string _configPath;
-@@ -38,7 +38,7 @@
-     /// <summary>Invoked immediately whenever any setting changes so AutoPlay, Highlighter, and BackgroundGuard apply live.</summary>
-     public Action? Changed;
-
--    public bool Visible => _layer.Visible;
-+    public bool Visible => formVisible;
-
-     public SettingsPanel(
-         Node parent,
-@@ -71,7 +71,7 @@
-             ShadowColor = new Color(0f, 0f, 0f, 0.65f),
-             ShadowSize = (int)(16 * _scale),
-         };
--        box.SetBorderWidthAll(Math.Max(1, (int)(2 * _scale)));
-+        box.SetBorderWidthAll(Math.Max(1, (int)Math.Round(_scale)));
-         box.SetCornerRadiusAll((int)(12 * _scale));
-         box.SetContentMarginAll(14 * _scale);
-         _panel.AddThemeStyleboxOverride("panel", box);
-@@ -293,6 +293,7 @@
-
-         Button resetBtn = MakeButton(foot, zh ? "恢复默认" : "Reset Defaults", 13, new Color(Hud.Bad, 0.14f), new Color(Hud.Bad, 0.55f), Hud.Cream);
-         resetBtn.Pressed += ResetDefaults;
-+        NativeField("button", resetBtn.Text, edit: _ => ResetDefaults());
-
-         Button closeBtn = MakeButton(foot, zh ? "关闭" : "Close", 13, new Color(Hud.Gold, 0.18f), new Color(Hud.Gold, 0.80f), Hud.Gold);
-         closeBtn.CustomMinimumSize = new Vector2(76 * _scale, 0);
-@@ -303,7 +304,7 @@
-     }
-
-     private static string DefaultStatusText() =>
--        Labels.Chinese ? "拖动面板顶部可移动 · 所有修改实时生效并自动保存" : "Drag panel to move · Changes apply live & auto-save";
-+        Labels.Chinese ? "修改会立即生效并自动保存" : "Changes apply immediately and save automatically";
-
-     public void Toggle()
+     private readonly Func<bool> _getAutoplayEnabled;
+     private readonly Action<bool> _setAutoplayEnabled;
+-    private readonly ManagedServer? _server;
+ 
+     private readonly CanvasLayer _layer;
+     private readonly PanelContainer _panel;
+     private readonly ScrollContainer _scroll;
+     private readonly Label _statusLabel;
+-    private readonly Label _modelInfoLabel;
+-    private readonly Label _modelWarnLabel;
+-    private readonly Label _modelEmptyLabel;
+-    private readonly VBoxContainer _modelListBox;
+-    private readonly List<Button> _modelBtns = new List<Button>();
+-    private readonly List<string> _modelTargets = new List<string>();
+-    private string _modelUiSig = "";
+-    private readonly StyleBoxFlat _modelAutoActiveStyle;
+-    private readonly StyleBoxFlat _modelManualActiveStyle;
+-    private readonly StyleBoxFlat _modelMismatchActiveStyle;
+-    private readonly StyleBoxFlat _modelIdleStyle;
+-    private readonly StyleBoxFlat _modelHoverStyle;
+-    private readonly StyleBoxFlat _modelFailedStyle;
+     private readonly float _scale;
+ 
+     private readonly LineEdit _presetNameInput;
+@@ -94,12 +59,6 @@
+     /// <summary>Invoked when the settings overlay closes so the advisor loop can immediately refresh UI highlights.</summary>
+     public Action? Closed;
+ 
+-    /// <summary>Invoked when the user clicks "Auto" or a specific .pt model in Settings.</summary>
+-    public Action<string>? SelectModelRequested;
+-
+-    /// <summary>Invoked when Settings opens or the user clicks Refresh to hot-scan models/.</summary>
+-    public Action? RefreshModelsRequested;
+-
+     public bool Visible => _layer.Visible;
+ 
+     public Vector2 PanelPosition => _panel.Position;
+@@ -111,7 +70,6 @@
+         float scale,
+         Func<bool> getAutoplayEnabled,
+         Action<bool> setAutoplayEnabled,
+-        ManagedServer? server = null,
+         Vector2? initialPosition = null)
      {
-@@ -314,19 +315,21 @@
+         _cfg = cfg;
+@@ -119,7 +77,6 @@
+         _scale = Math.Clamp(scale, 0.65f, 1.8f);
+         _getAutoplayEnabled = getAutoplayEnabled;
+         _setAutoplayEnabled = setAutoplayEnabled;
+-        _server = server;
+         _onEscPressed = () =>
+         {
+             if (Visible)
+@@ -274,42 +231,7 @@
+             v => { _cfg.ShowCombatExtraRows = v; NotifyChanged(immediateSave: true); },
+             expand: false);
+ 
+-        // ---- Section 1: Model Selection (Auto / Manual) ----
+-        _modelAutoActiveStyle = MakeStyle(new Color(Hud.Good, 0.20f), new Color(Hud.Good, 0.82f), 6, 8, 4);
+-        _modelManualActiveStyle = MakeStyle(new Color(accent, 0.22f), new Color(accent, 0.90f), 6, 8, 4);
+-        _modelMismatchActiveStyle = MakeStyle(new Color(Hud.Bad, 0.20f), new Color(Hud.Bad, 0.85f), 6, 8, 4);
+-        _modelIdleStyle = MakeStyle(new Color(1f, 1f, 1f, 0.05f), new Color(accentDim, 0.40f), 6, 8, 4);
+-        _modelHoverStyle = MakeStyle(new Color(accent, 0.16f), new Color(accent, 0.78f), 6, 8, 4);
+-        _modelFailedStyle = MakeStyle(new Color(Hud.Bad, 0.10f), new Color(Hud.Bad, 0.45f), 6, 8, 4);
+-
+-        AddSectionHeader(body, zh ? "模型选择（自动按角色 / 手动指定）" : "Model Selection (Auto / Manual)");
+-
+-        HBoxContainer modelHeadRow = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+-        modelHeadRow.AddThemeConstantOverride("separation", (int)(6 * _scale));
+-        body.AddChild(modelHeadRow);
+-
+-        _modelInfoLabel = MakeLabel(modelHeadRow, zh ? "当前模型: 读取中…" : "Active model: loading…", 12, Hud.Cream);
+-        _modelInfoLabel.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+-        _modelInfoLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+-
+-        Button refreshModelsBtn = MakeButton(modelHeadRow, zh ? "🔄 刷新列表" : "🔄 Refresh", 12, new Color(1f, 1f, 1f, 0.06f), new Color(accentDim, 0.60f), Hud.Cream);
+-        refreshModelsBtn.SizeFlagsVertical = Control.SizeFlags.ShrinkCenter;
+-        refreshModelsBtn.Pressed += () => RefreshModelsRequested?.Invoke();
+-
+-        _modelWarnLabel = MakeLabel(body, "", 12, Hud.Mid, bold: true);
+-        _modelWarnLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+-        _modelWarnLabel.Visible = false;
+-
+-        _modelListBox = new VBoxContainer
+-        {
+-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
+-            MouseFilter = Control.MouseFilterEnum.Ignore,
+-        };
+-        _modelListBox.AddThemeConstantOverride("separation", (int)(4 * _scale));
+-        body.AddChild(_modelListBox);
+-
+-        _modelEmptyLabel = MakeLabel(body, zh ? "模型目录暂无 .pt 文件，请放入权重后点击「刷新列表」" : "No .pt files found; add weights and click Refresh", 12, Hud.Muted);
+-        _modelEmptyLabel.Visible = false;
++        AddSectionHeader(body, zh ? "本机推理 · 按角色自动选择模型" : "On device · automatic character selection");
+ 
+         // ---- Section 2: Quick Toggles ----
+         AddSectionHeader(body, zh ? "功能开关" : "Feature Toggles");
+@@ -347,33 +269,6 @@
+             () => _cfg.ShowTopbarWinrate,
+             v => { _cfg.ShowTopbarWinrate = v; NotifyChanged(immediateSave: true); },
+             expand: false);
+-
+-        if (_server != null)
+-        {
+-            HFlowContainer srvRow = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+-            srvRow.AddThemeConstantOverride("h_separation", (int)(6 * _scale));
+-            srvRow.AddThemeConstantOverride("v_separation", (int)(6 * _scale));
+-            body.AddChild(srvRow);
+-
+-            AddTogglePill(srvRow, zh ? "自动启停本地服务" : "Auto Server",
+-                () => _cfg.AutoManageServer,
+-                v =>
+-                {
+-                    _cfg.AutoManageServer = v;
+-                    _server.ApplyAutoManageSetting(v);
+-                    NotifyChanged(immediateSave: true);
+-                },
+-                expand: false);
+-
+-            Button openModels = MakeButton(srvRow, zh ? "📂 模型目录" : "📂 Models", 12, new Color(accent, 0.12f), new Color(accent, 0.55f), accent);
+-            openModels.Pressed += _server.OpenModelsFolder;
+-
+-            Button restartSrv = MakeButton(srvRow, zh ? "🔄 重启服务" : "🔄 Restart", 12, new Color(1f, 1f, 1f, 0.06f), new Color(accentDim, 0.60f), Hud.Cream);
+-            restartSrv.Pressed += _server.RequestRestart;
+-
+-            Button dlModels = MakeButton(srvRow, zh ? "🌐 下载权重" : "🌐 Weights", 12, new Color(1f, 1f, 1f, 0.06f), new Color(accentDim, 0.60f), Hud.Cream);
+-            dlModels.Pressed += _server.OpenDownloadPage;
+-        }
+ 
+         // Auto-restart target mode, character & ascension (default: follow last played run)
+         HFlowContainer restartFlow = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+@@ -716,180 +611,10 @@
      public void Show()
      {
          RefreshFromConfig();
--        FitToViewport();
--        _layer.Visible = true;
-+        formVisible = true;
-+        formDirty = true;
-+        SyncNativeForm();
+-        RefreshModelsRequested?.Invoke();
+         FitToViewport();
+         _layer.Visible = true;
+         BindEsc();
+         _panel.GrabFocus();
+-    }
+-
+-    public void SetModelState(
+-        IReadOnlyList<ModelOption> models,
+-        string selectionMode,
+-        string selectedModel,
+-        string activeModelFile,
+-        string activeModelChar,
+-        string runChar,
+-        bool switching,
+-        string? warningText,
+-        bool warningSevere,
+-        int activeModelVersion = 0,
+-        string? protocolTag = null)
+-    {
+-        bool zh = Labels.Chinese;
+-        bool isAuto = !string.Equals(selectionMode, "manual", StringComparison.OrdinalIgnoreCase);
+-
+-        if (switching)
+-        {
+-            _modelInfoLabel.Text = zh ? "⏳ 正在切换并加载模型，请稍候…" : "⏳ Switching & loading model…";
+-            _modelInfoLabel.AddThemeColorOverride("font_color", Hud.Mid);
+-        }
+-        else if (!string.IsNullOrEmpty(activeModelFile))
+-        {
+-            string charTag = string.IsNullOrEmpty(activeModelChar)
+-                ? (zh ? "未识别角色" : "Unknown role")
+-                : Labels.CharacterName(activeModelChar);
+-            string modeTag = isAuto ? (zh ? "自动匹配" : "Auto") : (zh ? "手动固定" : "Manual");
+-            string fullModel = Labels.FormatModelVersion(activeModelFile, activeModelVersion, protocolTag);
+-            _modelInfoLabel.Text = zh
+-                ? $"当前: {fullModel} · [{charTag}] · {modeTag}"
+-                : $"Active: {fullModel} · [{charTag}] · {modeTag}";
+-            _modelInfoLabel.TooltipText = _modelInfoLabel.Text;
+-            _modelInfoLabel.AddThemeColorOverride("font_color", isAuto ? Hud.Good : Hud.ThemeAccent);
+-        }
+-        else
+-        {
+-            _modelInfoLabel.Text = zh ? "当前: 未连接推理服务" : "Active: server not connected";
+-            _modelInfoLabel.TooltipText = "";
+-            _modelInfoLabel.AddThemeColorOverride("font_color", Hud.Muted);
+-        }
+-
+-        bool hasWarn = !string.IsNullOrEmpty(warningText);
+-        _modelWarnLabel.Visible = hasWarn;
+-        if (hasWarn)
+-        {
+-            _modelWarnLabel.Text = warningText!;
+-            _modelWarnLabel.AddThemeColorOverride("font_color", warningSevere ? Hud.Bad : Hud.Mid);
+-        }
+-
+-        System.Text.StringBuilder sig = new System.Text.StringBuilder(256);
+-        sig.Append(isAuto ? 'A' : 'M').Append('|').Append(selectedModel).Append('|').Append(activeModelFile).Append('|').Append(activeModelVersion).Append('|').Append(protocolTag ?? "").Append('|').Append(runChar).Append('|').Append(switching ? '1' : '0');
+-        for (int i = 0; i < models.Count; i++)
+-        {
+-            sig.Append('|').Append(models[i].Id).Append(':').Append(models[i].File).Append(':').Append(models[i].Character).Append(':').Append(models[i].Active ? '1' : '0').Append(models[i].Failed ? 'F' : 'O').Append(models[i].IsDread ? 'D' : 'S');
+-        }
+-        string sigStr = sig.ToString();
+-        if (sigStr == _modelUiSig)
+-        {
+-            return;
+-        }
+-        _modelUiSig = sigStr;
+-
+-        Color accent = Hud.ThemeAccent;
+-        Color accentDim = Hud.ThemeAccentDim;
+-        int totalRows = 1 + models.Count;
+-        while (_modelBtns.Count < totalRows)
+-        {
+-            int idx = _modelBtns.Count;
+-            Button b = MakeButton(_modelListBox, "", 12, new Color(1f, 1f, 1f, 0.05f), new Color(accentDim, 0.40f), Hud.Cream);
+-            b.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
+-            b.Alignment = HorizontalAlignment.Left;
+-            b.AutowrapMode = TextServer.AutowrapMode.WordSmart;
+-            b.Pressed += () =>
+-            {
+-                if (_suppressCallbacks || idx < 0 || idx >= _modelTargets.Count) return;
+-                string target = _modelTargets[idx];
+-                _cfg.SelectedModel = target;
+-                NotifyChanged(immediateSave: true);
+-                SelectModelRequested?.Invoke(target);
+-            };
+-            _modelBtns.Add(b);
+-        }
+-        _modelTargets.Clear();
+-
+-        // Row 0: Auto mode
+-        Button autoBtn = _modelBtns[0];
+-        autoBtn.Visible = true;
+-        autoBtn.Disabled = switching;
+-        _modelTargets.Add("auto");
+-        autoBtn.Text = isAuto
+-            ? (zh ? "★ 自动按角色匹配  ● 当前启用" : "★ Auto-Match by Character  ● Active")
+-            : (zh ? "☆ 切换回自动按角色匹配" : "☆ Switch to Auto-Match by Character");
+-        autoBtn.TooltipText = autoBtn.Text;
+-        autoBtn.AddThemeColorOverride("font_color", isAuto ? Hud.Good : Hud.Cream);
+-        autoBtn.AddThemeStyleboxOverride("normal", isAuto ? _modelAutoActiveStyle : _modelIdleStyle);
+-        autoBtn.AddThemeStyleboxOverride("hover", _modelHoverStyle);
+-        autoBtn.AddThemeStyleboxOverride("pressed", _modelHoverStyle);
+-
+-        // Rows 1..N: Individual .pt checkpoints (full untruncated filename + step)
+-        for (int i = 0; i < models.Count; i++)
+-        {
+-            ModelOption m = models[i];
+-            Button btn = _modelBtns[i + 1];
+-            btn.Visible = true;
+-            btn.Disabled = switching;
+-            _modelTargets.Add(m.Id);
+-
+-            bool isPinnedHere = !isAuto && (string.Equals(selectedModel, m.Id, StringComparison.OrdinalIgnoreCase)
+-                || string.Equals(selectedModel, m.File, StringComparison.OrdinalIgnoreCase));
+-            bool isMismatchActive = m.Active && !string.IsNullOrEmpty(runChar) && !string.IsNullOrEmpty(m.Character)
+-                && !string.Equals(runChar, m.Character, StringComparison.OrdinalIgnoreCase);
+-
+-            string roleTag = string.IsNullOrEmpty(m.Character)
+-                ? (zh ? "[未识别]" : "[?]")
+-                : "[" + Labels.CharacterName(m.Character) + "]";
+-            string prefix = m.Active ? "▶ " : "   ";
+-            string suffix = m.Failed
+-                ? (zh ? "  [加载失败]" : "  [Failed]")
+-                : isPinnedHere
+-                    ? (zh ? "  [已手动固定]" : "  [Pinned]")
+-                    : m.Active
+-                        ? (zh ? "  [当前运行]" : "  [Active]")
+-                        : "";
+-            string displayName = string.Equals(m.Id, m.File, StringComparison.Ordinal) ? m.File : m.Id;
+-            if (m.Active && activeModelVersion > 0)
+-            {
+-                displayName = Labels.FormatModelVersion(displayName, activeModelVersion, protocolTag);
+-            }
+-            bool mentionsDread = displayName.Contains("dread", StringComparison.OrdinalIgnoreCase) || displayName.Contains("恐惧");
+-            string dreadTag = m.IsDread && !mentionsDread ? (zh ? " [恐惧]" : " [Dread]") : "";
+-            btn.Text = $"{prefix}{roleTag} {displayName}{dreadTag}{suffix}";
+-            btn.TooltipText = btn.Text;
+-
+-            if (m.Failed)
+-            {
+-                btn.AddThemeColorOverride("font_color", Hud.Bad);
+-                btn.AddThemeStyleboxOverride("normal", _modelFailedStyle);
+-            }
+-            else if (isMismatchActive)
+-            {
+-                btn.AddThemeColorOverride("font_color", Hud.Bad);
+-                btn.AddThemeStyleboxOverride("normal", _modelMismatchActiveStyle);
+-            }
+-            else if (isPinnedHere)
+-            {
+-                btn.AddThemeColorOverride("font_color", accent);
+-                btn.AddThemeStyleboxOverride("normal", _modelManualActiveStyle);
+-            }
+-            else if (m.Active)
+-            {
+-                btn.AddThemeColorOverride("font_color", Hud.Good);
+-                btn.AddThemeStyleboxOverride("normal", _modelAutoActiveStyle);
+-            }
+-            else
+-            {
+-                btn.AddThemeColorOverride("font_color", Hud.Cream);
+-                btn.AddThemeStyleboxOverride("normal", _modelIdleStyle);
+-            }
+-            btn.AddThemeStyleboxOverride("hover", _modelHoverStyle);
+-            btn.AddThemeStyleboxOverride("pressed", _modelHoverStyle);
+-        }
+-
+-        for (int i = totalRows; i < _modelBtns.Count; i++)
+-        {
+-            _modelBtns[i].Visible = false;
+-        }
+-        _modelEmptyLabel.Visible = models.Count == 0;
      }
-
-     public void Hide()
-     {
-         FlushSaveNow();
--        _layer.Visible = false;
-+        formVisible = false;
-         _dragging = false;
-     }
-
-     public void RefreshFromConfig()
-     {
-+        formDirty = true;
-         _suppressCallbacks = true;
-         try
-         {
-@@ -344,6 +347,7 @@
-     public void Tick(double nowMs)
-     {
-         _lastTickMs = nowMs;
-+        SyncNativeForm();
-         if (_saveDirty && nowMs >= _saveDueMs)
-         {
-             FlushSaveNow();
-@@ -351,6 +355,7 @@
-         if (_savedToastUntilMs > 0 && nowMs >= _savedToastUntilMs)
-         {
-             _savedToastUntilMs = 0;
-+            formDirty = true;
-             _statusLabel.Text = DefaultStatusText();
-             _statusLabel.AddThemeColorOverride("font_color", Hud.Muted);
+ 
+     public void Hide() => Hide(fromEsc: false);
+@@ -1013,7 +738,7 @@
          }
-@@ -402,6 +407,7 @@
+     }
+ 
+-    private void FitToViewport()
++    public void FitToViewport()
      {
-         Button b = MakeButton(parent, label, 12, new Color(Hud.Gold, 0.10f), new Color(Hud.Gold, 0.45f), Hud.Cream);
-         b.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-+        NativeField("button", label, edit: _ => b.EmitSignal(BaseButton.SignalName.Pressed));
-         b.Pressed += () =>
+         Vector2 vp = _panel.GetViewportRect().Size;
+         if (vp.X <= 0 || vp.Y <= 0)
+@@ -1039,7 +764,7 @@
          {
-             _cfg.AutoplayDelayCombatCardMs = combat;
-@@ -424,6 +430,8 @@
-         Button b = MakeButton(parent, label, 12, new Color(1f, 1f, 1f, 0.06f), new Color(Hud.Gold, 0.35f), Hud.Cream);
-         b.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-
-+        NativeField("toggle", label, () => new System.Text.Json.Nodes.JsonObject { ["on"] = getter() },
-+            v => { setter(v != 0); RefreshFromConfig(); });
-         StyleBoxFlat onNormal = MakeStyle(new Color(Hud.Good, 0.20f), new Color(Hud.Good, 0.80f), 6, 8, 4);
-         StyleBoxFlat onHover = MakeStyle(new Color(Hud.Good, 0.30f), Hud.Good, 6, 8, 4);
-         StyleBoxFlat offNormal = MakeStyle(new Color(1f, 1f, 1f, 0.05f), new Color(Hud.GoldDim, 0.45f), 6, 8, 4);
-@@ -458,6 +466,9 @@
-         Action<int> setIndex,
-         Func<int, string> formatIndex)
+             Vector2 p = _panel.Position;
+             p.X = Math.Clamp(p.X, 0, Math.Max(0, vp.X - size.X));
+-            p.Y = Math.Clamp(p.Y, 0, Math.Max(0, vp.Y - 60));
++            p.Y = Math.Clamp(p.Y, 0, Math.Max(0, vp.Y - size.Y));
+             _panel.Position = p;
+         }
+     }
+@@ -1412,7 +1137,6 @@
+         _cfg.ResetSettingsToDefaults();
+         RefreshFromConfig();
+         NotifyChanged(immediateSave: true);
+-        SelectModelRequested?.Invoke(_cfg.SelectedModel);
+         bool needRebuild = Math.Abs(oldScale - _cfg.HudScale) >= 0.005f
+             || !string.Equals(oldLang, Config.NormalizeLanguage(_cfg.Language), StringComparison.OrdinalIgnoreCase);
+         if (needRebuild)
+--- a/mod/src/Ui/Hud.cs
++++ b/mod/src/Ui/Hud.cs
+@@ -365,7 +365,7 @@
+         _detailBtn.Text = zh ? "详情" : "Details";
+         _detailBtn.TooltipText = zh ? $"切换详细数据 ({_detailKey})" : $"Toggle detailed metrics ({_detailKey})";
+         _collapseBtn.Text = zh ? "收起" : "Fold";
+-        _collapseBtn.TooltipText = zh ? $"折叠为迷你悬浮条（按 {_toggleKey} 可完全隐藏）" : $"Collapse to mini pill (press {_toggleKey} to fully hide)";
++        _collapseBtn.TooltipText = zh ? $"收起 / 展开 ({_toggleKey})" : $"Fold / Show ({_toggleKey})";
+         _settingsBtn.Text = "⚙";
+         _settingsBtn.TooltipText = zh ? $"打开 SpireAdvisor 设置 ({_settingsKey})" : $"Open SpireAdvisor settings ({_settingsKey})";
+         _miniExpandBtn.Text = zh ? "展开" : "Show";
+@@ -478,7 +478,7 @@
+         _panel.CustomMinimumSize = new Vector2(targetW, 0);
+     }
+ 
+-    private void ResetSize()
++    public void ResetSize()
      {
-+        NativeField("cycle", label, () => new System.Text.Json.Nodes.JsonObject {
-+            ["value"] = getIndex(), ["max"] = count - 1, ["display"] = formatIndex(getIndex()) },
-+            idx => { setIndex(Math.Clamp(idx, 0, count - 1)); RefreshFromConfig(); });
-         HBoxContainer wrap = new HBoxContainer
-         {
-             SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-@@ -592,6 +603,9 @@
-                 FlushSaveNow();
-             }
+         Vector2 vp = GetViewportSize(_panel);
+         ApplyPanelMinWidth(vp);
+--- a/mod/src/Advisor/Advisor.cs
++++ b/mod/src/Advisor/Advisor.cs
+@@ -28,7 +28,6 @@
+     private readonly Node _root;
+     private readonly Scanner _scanner;
+     private readonly AdvisorClient _client;
+-    private readonly ManagedServer? _server;
+     private Hud _hud = null!;
+     private readonly TopBarWinRate _topBarWinRate;
+     private SettingsPanel _settings = null!;
+@@ -38,20 +37,8 @@
+     private readonly Key _highlightKey, _toggleKey, _detailKey, _assistKey, _autoplayKey, _settingsKey;
+     private bool _highlightDown, _toggleDown, _detailDown, _assistDown, _autoplayDown, _settingsDown;
+     private int _seenConnectGen = -1;
+-    private string _liveModelName = "";
+-    private string _liveModelFile = "";
+-    private int _liveModelVersion;
+     private string _liveModelCharacter = "";
+-    private bool? _liveModelIsDread;
+-    private string _liveFrameCharacter = "";
+-    private string _liveSelectionMode = "auto";
+-    private string _liveSelectedModel = "auto";
+-    private string _autoSwitchError = "";
+-    private string _modelSwitchError = "";
+-    private readonly List<ModelOption> _availableModels = new List<ModelOption>();
+-    private long _controlSerial;
+-    private long _pendingSelectSerial;
+-    private bool _modelSwitching;
++    private Vector2 _viewportSize;
+     private bool _autoPlayMismatchPaused;
+     private int _rfMismatchStreak;
+     private int _lastMismatchRf;
+@@ -120,22 +107,16 @@
+ 
+     public void RequestImmediateScan() => _nextScan = 0;
+ 
+-    public AdvisorLoop(Config cfg, string configPath, FrameSource frames, Node root, ManagedServer? server = null)
++    public AdvisorLoop(Config cfg, string configPath, FrameSource frames, Node root)
+     {
+         _cfg = cfg;
+         _configPath = configPath;
+         _frames = frames;
+         _root = root;
+-        _server = server;
+         _scanner = new Scanner(frames);
+         _autoPlay = new AutoPlay(cfg);
+         RefreshBackgroundGuard();
+-        _client = new AdvisorClient(cfg.ServerHost, server != null && cfg.AutoManageServer ? server.EffectivePort : cfg.ServerPort);
+-        if (server != null)
+-        {
+-            server.EffectivePortChanged += port => _client.SetPort(port);
+-            server.ServerReady += () => _client.WakeReconnect();
+-        }
++        _client = new AdvisorClient();
+         _highlightKey = ParseKeyOrDefault(cfg.HighlightKey, Key.F6);
+         _detailKey = ParseKeyOrDefault(cfg.DetailKey, Key.F7);
+         _toggleKey = ParseKeyOrDefault(cfg.ToggleKey, Key.F8);
+@@ -153,9 +134,9 @@
          };
-+        NativeField("timer", label, () => new System.Text.Json.Nodes.JsonObject {
-+            ["min"] = minMs, ["max"] = Math.Max(sliderMaxMs, getter()), ["limit"] = hardMaxMs, ["step"] = stepMs,
-+            ["value"] = getter(), ["display"] = FormatMs(getter(), zeroLabel) }, value => Apply(value, immediateSave: true));
-         minus.Pressed += () => Apply(getter() - stepMs, immediateSave: true);
-         plus.Pressed += () => Apply(getter() + stepMs, immediateSave: true);
-
-@@ -629,6 +643,7 @@
-
-     private void NotifyChanged(bool immediateSave)
-     {
-+        formDirty = true;
-         Changed?.Invoke();
-         if (immediateSave)
-         {
-@@ -667,6 +682,7 @@
-
-     private void AddSectionHeader(Control parent, string text)
-     {
-+        NativeField("section", text);
-         HBoxContainer h = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-         h.AddThemeConstantOverride("separation", (int)(8 * _scale));
-         parent.AddChild(h);
-@@ -697,10 +713,10 @@
-         {
-             l.AddThemeFontOverride("font", font);
-         }
--        l.AddThemeFontSizeOverride("font_size", Math.Max(10, (int)(size * _scale)));
-+        l.AddThemeFontSizeOverride("font_size", Math.Max(15, (int)Math.Round((size + 3) * _scale)));
-         l.AddThemeColorOverride("font_color", color);
-         l.AddThemeColorOverride("font_outline_color", new Color(0f, 0f, 0f, 0.85f));
--        l.AddThemeConstantOverride("outline_size", Math.Max(1, (int)(2 * _scale)));
-+        l.AddThemeConstantOverride("outline_size", Math.Max(1, (int)Math.Round(_scale)));
-         parent.AddChild(l);
-         return l;
+         BuildUi(
+             hudPos: new Vector2(cfg.HudX, cfg.HudY),
+-            hudVisible: cfg.StartVisible,
++            hudVisible: true,
+             hudDetailed: cfg.StartDetailed,
+-            hudCollapsed: cfg.HudCollapsed,
++            hudCollapsed: !cfg.StartVisible || cfg.HudCollapsed,
+             settingsPos: null,
+             reopenSettings: false);
      }
-@@ -730,7 +746,7 @@
+@@ -192,7 +173,6 @@
+                     ConnectionStatus(null);
+                 }
+             },
+-            _server,
+             initialPosition: settingsPos);
+         _settings.Changed = () =>
          {
-             b.AddThemeFontOverride("font", Hud.BodyFont);
+@@ -210,8 +190,6 @@
+             _lastMarked = -1;
+             _nextScan = 0;
+         };
+-        _settings.SelectModelRequested = RequestSelectModel;
+-        _settings.RefreshModelsRequested = () => RequestListModels(refresh: true);
+         _hud.OpenSettings = () => _settings.Toggle();
+         _hud.DetailToggled = () => Render();
+         _hud.CollapsedChanged = collapsed =>
+@@ -225,7 +203,7 @@
+             _cfg.HudY = p.Y;
+             try { _cfg.Save(_configPath); } catch { }
+         };
+-        SyncSettingsModelState();
++        RefreshTouchActions();
+         if (reopenSettings)
+         {
+             _settings.Show();
+@@ -338,7 +316,13 @@
+             double now = _clock.Elapsed.TotalMilliseconds;
+             Keys();
+             CheckReconnect();
+-            PollControlReplies();
++            Vector2 size = _root.GetViewport().GetVisibleRect().Size;
++            if (size != _viewportSize)
++            {
++                _viewportSize = size;
++                _hud.ResetSize();
++                if (_settings.Visible) _settings.FitToViewport();
++            }
+             PollReply();
+             if (!_client.Connected && _runPwin.HasValue)
+             {
+@@ -373,17 +357,17 @@
+                 _autoPlayMismatchPaused = mismatchPaused;
+                 if (mismatchPaused)
+                 {
+-                    Log.Warn($"autoplay paused due to character/model mismatch (run={CurrentRunCharacterId()}, model={_liveModelCharacter}, file={_liveModelFile})");
++                    Log.Warn("Auto-play paused while switching character.");
+                 }
+                 else if (_autoPlay.Enabled)
+                 {
+-                    Log.Info($"autoplay resumed after character/model match (run={CurrentRunCharacterId()}, model={_liveModelCharacter}, file={_liveModelFile})");
++                    Log.Info("Auto-play resumed with the matching character.");
+                 }
+                 UpdateHeaderModel();
+                 UpdateMismatchWarning();
+                 ConnectionStatus(null);
+             }
+-            _autoPlay.Tick(this, now, paused: _settings.Visible || mismatchPaused || _modelSwitching);
++            _autoPlay.Tick(this, now, paused: _settings.Visible || mismatchPaused);
+             if (didStep)
+             {
+                 _lastError = "";
+@@ -434,25 +418,8 @@
+         _seenConnectGen = cgen;
+         _rfMismatchStreak = 0;
+         _lastMismatchRf = 0;
+-        _modelSwitching = false;
+-        _modelSwitchError = "";
+-        _liveModelName = "";
+-        _liveModelFile = "";
+-        _liveModelVersion = 0;
+         _liveModelCharacter = "";
+-        _liveModelIsDread = null;
+-        _liveFrameCharacter = "";
+-        _autoSwitchError = "";
+-        if (_client.Hello != null)
+-        {
+-            ApplyModelMetaFromReply(_client.Hello, isFullHello: true);
+-        }
+-        if (_client.Hello?["model"]?["tokenizer"]?["reset_flags"] is JsonValue hrf && hrf.TryGetValue(out int helloRf))
+-        {
+-            ApplyResetFlags(helloRf);
+-        }
+-        // Force immediate re-query of the current decision point after a fresh connection or server restart
+-        // without double-incrementing _step for the same decision.
++        // The local bridge selects the specialist while encoding the observation.
+         bool hadAskDecision = _shownState == ScanState.Ask && (_lastHash != 0 || _step > 0);
+         if (hadAskDecision)
+         {
+@@ -469,22 +436,8 @@
+         _shownMapPeek = false;
+         _nextScan = 0;
+ 
+-        // Re-apply persisted manual model selection automatically on fresh server connection.
+-        string wanted = (_cfg.SelectedModel ?? "auto").Trim();
+-        if (!string.IsNullOrEmpty(wanted)
+-            && !string.Equals(wanted, "auto", StringComparison.OrdinalIgnoreCase)
+-            && (!string.Equals(_liveSelectionMode, "manual", StringComparison.OrdinalIgnoreCase)
+-                || (!string.Equals(_liveModelFile, wanted, StringComparison.OrdinalIgnoreCase)
+-                    && !string.Equals(_liveSelectedModel, wanted, StringComparison.OrdinalIgnoreCase))))
+-        {
+-            RequestSelectModel(wanted);
+-        }
+-        else
+-        {
+-            SyncSettingsModelState();
+-            UpdateHeaderModel();
+-            UpdateMismatchWarning();
+-        }
++        UpdateHeaderModel();
++        UpdateMismatchWarning();
+     }
+ 
+     private string CurrentRunCharacterId()
+@@ -502,7 +455,7 @@
+             }
          }
--        b.AddThemeFontSizeOverride("font_size", Math.Max(10, (int)(size * _scale)));
-+        b.AddThemeFontSizeOverride("font_size", Math.Max(15, (int)Math.Round((size + 3) * _scale)));
-         b.AddThemeColorOverride("font_color", textColor);
-         b.AddThemeColorOverride("font_hover_color", Hud.Cream);
-         b.AddThemeColorOverride("font_pressed_color", Hud.Gold);
+         catch { }
+-        return _liveFrameCharacter;
++        return "";
+     }
+ 
+     private GameMode CurrentRunGameModeEnum()
+@@ -534,360 +487,17 @@
+         return gm == GameMode.None ? "" : gm.ToString();
+     }
+ 
+-    private void RequestListModels(bool refresh)
+-    {
+-        if (!_client.Connected)
+-        {
+-            PopulateLocalFallbackModels();
+-            SyncSettingsModelState();
+-            return;
+-        }
+-        Request req = new Request { Serial = ++_controlSerial };
+-        req.Header["op"] = "list_models";
+-        req.Header["refresh"] = refresh;
+-        _client.PostControl(req);
+-    }
+-
+-    private void RequestSelectModel(string target)
+-    {
+-        string normalized = string.IsNullOrWhiteSpace(target) ? "auto" : target.Trim();
+-        _cfg.SelectedModel = normalized;
+-        _modelSwitchError = "";
+-        if (!_client.Connected)
+-        {
+-            SyncSettingsModelState();
+-            return;
+-        }
+-        _modelSwitching = true;
+-        Request req = new Request { Serial = ++_controlSerial };
+-        _pendingSelectSerial = req.Serial;
+-        req.Header["op"] = "select_model";
+-        req.Header["model"] = normalized;
+-        if (string.Equals(normalized, "auto", StringComparison.OrdinalIgnoreCase))
+-        {
+-            string runChar = CurrentRunCharacterId();
+-            if (!string.IsNullOrEmpty(runChar))
+-            {
+-                req.Header["character"] = runChar;
+-            }
+-            string runMode = CurrentRunGameMode();
+-            if (!string.IsNullOrEmpty(runMode))
+-            {
+-                req.Header["game_mode"] = runMode;
+-            }
+-        }
+-        _client.PostControl(req);
+-        Log.Info($"requesting model switch -> {normalized}");
+-        SyncSettingsModelState();
+-        UpdateMismatchWarning();
+-        ConnectionStatus(null);
+-        Render();
+-    }
+-
+-    private void PopulateLocalFallbackModels()
+-    {
+-        if (_server == null)
+-        {
+-            return;
+-        }
+-        List<string> files = _server.ScanLocalModelFiles();
+-        _availableModels.Clear();
+-        for (int i = 0; i < files.Count; i++)
+-        {
+-            string f = files[i];
+-            bool active = !string.IsNullOrEmpty(_liveModelFile) && string.Equals(f, _liveModelFile, StringComparison.OrdinalIgnoreCase);
+-            _availableModels.Add(new ModelOption(f, GuessCharFromFileName(f), active, false, isDread: GuessIsDreadFromFileName(f)));
+-        }
+-    }
+-
+-    private static bool GuessIsDreadFromFileName(string name)
+-    {
+-        if (string.IsNullOrEmpty(name)) return false;
+-        if (name.Contains("恐惧")) return true;
+-        string stem = Path.GetFileNameWithoutExtension(name);
+-        return Regex.IsMatch(stem, "(?<![a-z])dread(?![a-z])", RegexOptions.IgnoreCase);
+-    }
+-
+-    private static string GuessCharFromFileName(string name)
+-    {
+-        string low = (name ?? "").ToLowerInvariant();
+-        if (low.Contains("defect") || low.Contains("robot") || low.Contains("故障") || low.Contains("机器人")) return "DEFECT";
+-        if (low.Contains("ironclad") || low.Contains("warrior") || low.Contains("铁甲") || low.Contains("战士")) return "IRONCLAD";
+-        if (low.Contains("fool") || low.Contains("愚者")) return "FOOL";
+-        if (low.Contains("regent") || low.Contains("储君")) return "REGENT";
+-        if (low.Contains("necrobinder") || low.Contains("necro") || low.Contains("亡灵") || low.Contains("契约师")) return "NECROBINDER";
+-        if (low.Contains("silent") || low.Contains("静默") || low.Contains("猎手")) return "SILENT";
+-        return "";
+-    }
+-
+-    private void ApplyModelMetaFromReply(JsonObject reply, bool isFullHello)
+-    {
+-        if (reply["model"] is JsonObject mo)
+-        {
+-            string? name = (string?)mo["name"];
+-            if (!string.IsNullOrEmpty(name)) _liveModelName = name;
+-            string? file = (string?)mo["file"];
+-            if (!string.IsNullOrEmpty(file)) _liveModelFile = file;
+-            string? ch = (string?)mo["character"];
+-            if (!string.IsNullOrEmpty(ch)) _liveModelCharacter = Labels.NormalizeCharacterId(ch);
+-            else if (isFullHello) _liveModelCharacter = "";
+-            if (mo["version"] is JsonValue mv && mv.TryGetValue(out int mvi))
+-            {
+-                _liveModelVersion = mvi;
+-            }
+-            if (mo["is_dread"] is JsonValue mid && mid.TryGetValue(out bool midVal))
+-            {
+-                _liveModelIsDread = midVal;
+-            }
+-            else if (isFullHello)
+-            {
+-                _liveModelIsDread = null;
+-            }
+-        }
+-        else if (reply["model"] is JsonValue rmn && rmn.TryGetValue(out string? rmName) && !string.IsNullOrEmpty(rmName))
+-        {
+-            _liveModelName = rmName;
+-        }
+-        if (reply["version"] is JsonValue rmv && rmv.TryGetValue(out int rmVer))
+-        {
+-            _liveModelVersion = rmVer;
+-        }
+-        if (reply["model_file"] is JsonValue mf && mf.TryGetValue(out string? mfStr) && !string.IsNullOrEmpty(mfStr))
+-        {
+-            _liveModelFile = mfStr;
+-        }
+-        if (reply.ContainsKey("model_character"))
+-        {
+-            string? mc = reply["model_character"] is JsonValue mcv && mcv.TryGetValue(out string? mcs) ? mcs : null;
+-            _liveModelCharacter = string.IsNullOrEmpty(mc) ? "" : Labels.NormalizeCharacterId(mc);
+-        }
+-        if (reply.ContainsKey("model_is_dread"))
+-        {
+-            _liveModelIsDread = reply["model_is_dread"] is JsonValue mdv && mdv.TryGetValue(out bool mdVal) ? mdVal : null;
+-        }
+-        if (reply.ContainsKey("frame_character"))
+-        {
+-            string? fc = reply["frame_character"] is JsonValue fcv && fcv.TryGetValue(out string? fcs) ? fcs : null;
+-            if (!string.IsNullOrEmpty(fc))
+-            {
+-                _liveFrameCharacter = Labels.NormalizeCharacterId(fc);
+-            }
+-        }
+-        if (reply["selection_mode"] is JsonValue smv && smv.TryGetValue(out string? smStr) && !string.IsNullOrEmpty(smStr))
+-        {
+-            _liveSelectionMode = smStr;
+-        }
+-        if (reply["selected_model"] is JsonValue selV && selV.TryGetValue(out string? selStr) && !string.IsNullOrEmpty(selStr))
+-        {
+-            _liveSelectedModel = selStr;
+-        }
+-        if (reply.ContainsKey("auto_switch_error"))
+-        {
+-            string? err = reply["auto_switch_error"] is JsonValue ev && ev.TryGetValue(out string? es) ? es : null;
+-            _autoSwitchError = err ?? "";
+-        }
+-        if (reply["available_models"] is JsonArray arr)
+-        {
+-            _availableModels.Clear();
+-            for (int i = 0; i < arr.Count; i++)
+-            {
+-                if (arr[i] is not JsonObject item) continue;
+-                string file = (string?)item["file"] ?? "";
+-                if (string.IsNullOrEmpty(file)) continue;
+-                string id = (string?)item["id"] ?? file;
+-                string ch = item["character"] is JsonValue cv && cv.TryGetValue(out string? cs) && !string.IsNullOrEmpty(cs)
+-                    ? Labels.NormalizeCharacterId(cs)
+-                    : "";
+-                bool active = item["active"]?.GetValue<bool>() == true;
+-                bool failed = item["failed"]?.GetValue<bool>() == true;
+-                bool isDread = item["is_dread"] is JsonValue idv && idv.TryGetValue(out bool idb) && idb;
+-                _availableModels.Add(new ModelOption(file, ch, active, failed, id, isDread));
+-            }
+-        }
+-        else if (!string.IsNullOrEmpty(_liveModelFile) && _availableModels.Count > 0)
+-        {
+-            // Keep Active indicator synced after infer auto-switches even before list_models runs.
+-            for (int i = 0; i < _availableModels.Count; i++)
+-            {
+-                ModelOption cur = _availableModels[i];
+-                bool act = string.Equals(cur.File, _liveModelFile, StringComparison.OrdinalIgnoreCase)
+-                    || string.Equals(cur.Id, _liveSelectedModel, StringComparison.OrdinalIgnoreCase);
+-                if (cur.Active != act)
+-                {
+-                    _availableModels[i] = new ModelOption(cur.File, cur.Character, act, cur.Failed, cur.Id, cur.IsDread);
+-                }
+-            }
+-        }
+-    }
+-
+-    private void PollControlReplies()
+-    {
+-        while (true)
+-        {
+-            JsonObject? reply = _client.TakeControlReply(out long cserial);
+-            if (reply == null)
+-            {
+-                return;
+-            }
+-            if (reply["ok"]?.GetValue<bool>() != true)
+-            {
+-                string err = (string?)reply["error"] ?? "unknown error";
+-                Log.Warn($"control request #{cserial} failed: {err}");
+-                if (cserial == _pendingSelectSerial)
+-                {
+-                    _modelSwitching = false;
+-                    _modelSwitchError = err;
+-                }
+-                else if (_availableModels.Count == 0)
+-                {
+-                    PopulateLocalFallbackModels();
+-                }
+-                SyncSettingsModelState();
+-                UpdateMismatchWarning();
+-                ConnectionStatus(null);
+-                continue;
+-            }
+-            string op = (string?)reply["op"] ?? "";
+-            ApplyModelMetaFromReply(reply, isFullHello: op == "select_model");
+-            if (op == "select_model" || cserial == _pendingSelectSerial)
+-            {
+-                _modelSwitching = false;
+-                _modelSwitchError = "";
+-                _serverError = "";
+-                _rfMismatchStreak = 0;
+-                _lastMismatchRf = 0;
+-                if (reply["reset_flags"] is JsonValue rfv && rfv.TryGetValue(out int rf))
+-                {
+-                    ApplyResetFlags(rf);
+-                }
+-                else if (reply["model"]?["tokenizer"]?["reset_flags"] is JsonValue mrf && mrf.TryGetValue(out int mrfVal))
+-                {
+-                    ApplyResetFlags(mrfVal);
+-                }
+-                if (_shownState == ScanState.Ask && (_lastHash != 0 || _step > 0))
+-                {
+-                    _skipNextStepIncrement = true;
+-                }
+-                _lastHash = 0;
+-                _reply = null;
+-                _runPwin = null;
+-                _topBarWinRate.SetWinRate(null);
+-                _askedOpen = false;
+-                _askedHash = 0;
+-                _askedStep = -1;
+-                _prevAction = -1;
+-                _prevStepId = -1;
+-                _shownMapPeek = false;
+-                _nextScan = 0;
+-                Log.Info($"model switched -> file={_liveModelFile} char={_liveModelCharacter} mode={_liveSelectionMode} rf={_frames.CurrentResetFlags}");
+-            }
+-            SyncSettingsModelState();
+-            UpdateHeaderModel();
+-            UpdateMismatchWarning();
+-            ConnectionStatus(null);
+-            Render();
+-        }
+-    }
+-
+     private bool IsSevereCharacterMismatch()
+     {
+-        if (!string.IsNullOrEmpty(_modelSwitchError))
+-        {
+-            return true;
+-        }
+-        if (!_client.Connected)
+-        {
+-            return false;
+-        }
+-        string runChar = CurrentRunCharacterId();
+-        string modelChar = _liveModelCharacter;
+-        return !string.IsNullOrEmpty(runChar)
+-            && !string.IsNullOrEmpty(modelChar)
+-            && !string.Equals(runChar, modelChar, StringComparison.OrdinalIgnoreCase);
+-    }
+-
+-    private string? BuildMismatchWarning(out bool severe)
+-    {
+-        severe = false;
+-        bool zh = Labels.Chinese;
+-        string pausedNote = _autoPlay.Enabled
+-            ? (zh ? "（自动爬塔已暂停）" : " (Auto-Play paused)")
+-            : "";
+-        if (!string.IsNullOrEmpty(_modelSwitchError))
+-        {
+-            severe = true;
+-            return (zh ? $"⚠ 切换模型失败：{_modelSwitchError}" : $"⚠ Model switch failed: {_modelSwitchError}") + pausedNote;
+-        }
+-        if (!_client.Connected)
+-        {
+-            return null;
+-        }
+-        string runChar = CurrentRunCharacterId();
+-        string modelChar = _liveModelCharacter;
+-        if (!string.IsNullOrEmpty(runChar) && !string.IsNullOrEmpty(modelChar)
+-            && !string.Equals(runChar, modelChar, StringComparison.OrdinalIgnoreCase))
+-        {
+-            severe = true;
+-            string runName = Labels.CharacterName(runChar);
+-            string modelName = Labels.CharacterName(modelChar);
+-            string fileNote = string.IsNullOrEmpty(_liveModelFile) ? _liveModelName : _liveModelFile;
+-            if (string.Equals(_liveSelectionMode, "manual", StringComparison.OrdinalIgnoreCase))
+-            {
+-                return (zh
+-                    ? $"⚠ 角色与模型不匹配：当前【{runName}】，已手动固定【{modelName}】模型（{fileNote}）— 请按 {_cfg.SettingsKey} 切回自动或更换模型"
+-                    : $"⚠ Character/model mismatch: playing [{runName}] with pinned [{modelName}] model ({fileNote}) — press {_cfg.SettingsKey} to switch or restore Auto") + pausedNote;
+-            }
+-            if (!string.IsNullOrEmpty(_autoSwitchError))
+-            {
+-                return (zh
+-                    ? $"⚠ 自动切换【{runName}】模型失败：{_autoSwitchError}（当前仍使用【{modelName}】模型）"
+-                    : $"⚠ Auto-switch for [{runName}] failed: {_autoSwitchError} (still using [{modelName}] model)") + pausedNote;
+-            }
+-            return (zh
+-                ? $"⚠ 角色与模型不匹配：当前【{runName}】，模型目录未找到对应权重，当前使用【{modelName}】模型 — 请放入对应 .pt 或按 {_cfg.SettingsKey} 手动切换"
+-                : $"⚠ Character/model mismatch: playing [{runName}], no matching .pt in models/ (using [{modelName}] model) — add {runName} .pt or press {_cfg.SettingsKey}") + pausedNote;
+-        }
+-        if (!string.IsNullOrEmpty(_autoSwitchError) && !string.IsNullOrEmpty(runChar))
+-        {
+-            severe = false;
+-            return zh
+-                ? $"⚠ 自动切换模型异常：{_autoSwitchError}"
+-                : $"⚠ Auto-switch warning: {_autoSwitchError}";
+-        }
+-        if (_liveModelIsDread.HasValue
+-            && string.Equals(_liveSelectionMode, "manual", StringComparison.OrdinalIgnoreCase))
+-        {
+-            GameMode runMode = CurrentRunGameModeEnum();
+-            string fileNote = string.IsNullOrEmpty(_liveModelFile) ? _liveModelName : _liveModelFile;
+-            if (runMode == GameMode.Standard && _liveModelIsDread.Value)
+-            {
+-                severe = false;
+-                return zh
+-                    ? $"ℹ 当前为标准模式，已手动固定【恐惧】模型（{fileNote}）— 可按 {_cfg.SettingsKey} 切回自动匹配"
+-                    : $"ℹ Standard run with pinned [Dread] model ({fileNote}) — press {_cfg.SettingsKey} to restore Auto";
+-            }
+-            if (runMode == GameMode.Dread && !_liveModelIsDread.Value)
+-            {
+-                severe = false;
+-                return zh
+-                    ? $"ℹ 当前为恐惧模式，已手动固定【标准】模型（{fileNote}）— 可按 {_cfg.SettingsKey} 切回自动匹配"
+-                    : $"ℹ Dread run with pinned [Standard] model ({fileNote}) — press {_cfg.SettingsKey} to restore Auto";
+-            }
+-        }
+-        return null;
++        string current = CurrentRunCharacterId();
++        return current.Length > 0 && _liveModelCharacter.Length > 0 &&
++            !string.Equals(current, _liveModelCharacter, StringComparison.OrdinalIgnoreCase);
+     }
+ 
+     private void UpdateMismatchWarning()
+     {
+-        string? warn = BuildMismatchWarning(out bool severe);
+-        _hud.SetWarning(warn, severe);
+-        SyncSettingsModelState(warn, severe);
+-    }
+-
+-    private void SyncSettingsModelState()
+-    {
+-        string? warn = BuildMismatchWarning(out bool severe);
+-        SyncSettingsModelState(warn, severe);
++        bool mismatch = IsSevereCharacterMismatch();
++        _hud.SetWarning(mismatch ? (Labels.Chinese ? "正在切换角色模型" : "Switching character model") : null, mismatch);
+     }
+ 
+     private string CurrentProtocolTag()
+@@ -903,28 +513,37 @@
+         return o.Calc ? "Calc" : "";
+     }
+ 
+-    private void SyncSettingsModelState(string? warn, bool severe)
+-    {
+-        if (!_client.Connected && _availableModels.Count == 0)
+-        {
+-            PopulateLocalFallbackModels();
+-        }
+-        string mode = _client.Connected
+-            ? _liveSelectionMode
+-            : (string.Equals(_cfg.SelectedModel, "auto", StringComparison.OrdinalIgnoreCase) ? "auto" : "manual");
+-        string selected = _client.Connected ? _liveSelectedModel : (_cfg.SelectedModel ?? "auto");
+-        _settings.SetModelState(
+-            _availableModels,
+-            mode,
+-            selected,
+-            _client.Connected ? (string.IsNullOrEmpty(_liveModelFile) ? _liveModelName : _liveModelFile) : "",
+-            _liveModelCharacter,
+-            CurrentRunCharacterId(),
+-            _modelSwitching,
+-            warn,
+-            severe,
+-            _liveModelVersion,
+-            _client.Connected ? CurrentProtocolTag() : null);
++    private void RefreshTouchActions()
++    {
++        bool zh = Labels.Chinese;
++        string autoLabel = _autoPlay.Enabled ? (zh ? "停止自动" : "Stop") : (zh ? "自动打牌" : "Auto-play");
++        string highlight = _marks.Enabled ? (zh ? "✓ 高亮" : "✓ Highlight") : (zh ? "高亮" : "Highlight");
++        var actions = new List<(string, Action)> { (autoLabel, ToggleAutoplay), (highlight, ToggleHighlights) };
++        if (_cfg.AssistClickEnabled)
++            actions.Add((zh ? "执行首选" : "Play best", () => { if (!_settings.Visible) AssistTop(); }));
++        _hud.SetQuickActions(actions);
++    }
++
++    private void ToggleHighlights()
++    {
++        _marks.Enabled = !_marks.Enabled;
++        _cfg.HighlightEnabled = _marks.Enabled;
++        _cfg.Save(_configPath);
++        _lastMarked = -1;
++        _settings.RefreshFromConfig();
++        Render();
++    }
++
++    private void ToggleAutoplay()
++    {
++        _autoPlay.Enabled = !_autoPlay.Enabled;
++        _autoPlay.ResetPending();
++        _autoPlayWarning = "";
++        _autoPlayMismatchPaused = _autoPlay.Enabled && IsSevereCharacterMismatch();
++        RefreshBackgroundGuard();
++        _settings.RefreshFromConfig();
++        ConnectionStatus(null);
++        Render();
+     }
+ 
+     private void Keys()
+@@ -938,16 +557,11 @@
+ 
+         if (h && !_highlightDown)
+         {
+-            _marks.Enabled = !_marks.Enabled;
+-            _cfg.HighlightEnabled = _marks.Enabled;
+-            _cfg.Save(_configPath);
+-            _lastMarked = -1;
+-            _settings.RefreshFromConfig();
+-            Render();
++            ToggleHighlights();
+         }
+         if (t && !_toggleDown)
+         {
+-            _hud.Toggle();
++            _hud.SetCollapsed(!_hud.Collapsed, notify: true);
+             Render();
+         }
+         if (d && !_detailDown)
+@@ -961,15 +575,7 @@
+         }
+         if (ap && !_autoplayDown)
+         {
+-            _autoPlay.Enabled = !_autoPlay.Enabled;
+-            _autoPlay.ResetPending();
+-            _autoPlayWarning = "";
+-            _autoPlayMismatchPaused = _autoPlay.Enabled && IsSevereCharacterMismatch();
+-            RefreshBackgroundGuard();
+-            Log.Info("hotkey auto-play -> " + (_autoPlay.Enabled ? "ON" : "OFF") + (_autoPlayMismatchPaused ? " (paused: mismatch)" : ""));
+-            _settings.RefreshFromConfig();
+-            ConnectionStatus(null);
+-            Render();
++            ToggleAutoplay();
+         }
+         if (st && !_settingsDown)
+         {
+@@ -1034,7 +640,7 @@
+         _autoSteps = 0;
+         _skipNextStepIncrement = false;
+         _serverError = "";
+-        _liveFrameCharacter = "";
++        _liveModelCharacter = "";
+         _rfMismatchStreak = 0;
+         _lastMismatchRf = 0;
+         InputLog.Events.Clear();
+@@ -1052,7 +658,6 @@
+             if (r.State == ScanState.Multiplayer)
+             {
+                 _hud.SetStatus(Labels.Chinese ? "多人对局：暂不支持" : "multiplayer run: not supported");
+-                _hud.SetQuickActions(null);
+             }
+             else if (!_client.Connected)
+             {
+@@ -1063,7 +668,6 @@
+                 UpdateHeaderModel();
+                 string readyText = Labels.Chinese ? "本地 AI 已就绪 · 等待对局开始" : "AI server ready · waiting for a run";
+                 _hud.SetStatus(!string.IsNullOrEmpty(_autoPlayWarning) ? _autoPlayWarning : readyText);
+-                _hud.SetQuickActions(null);
+             }
+             _hud.SetContext("");
+             _hud.ClearRows();
+@@ -1356,9 +960,6 @@
+         {
+             return;
+         }
+-        // Always sync model metadata and reset_flags even if a newer scan superseded this serial,
+-        // so a slow auto-switch / reset_flags_mismatch negotiation is never dropped.
+-        ApplyModelMetaFromReply(reply, isFullHello: false);
+         if (reply["reset_flags"] is JsonValue rfv && rfv.TryGetValue(out int rf))
+         {
+             bool changed = ApplyResetFlags(rf);
+@@ -1432,6 +1033,7 @@
+         _lastMismatchRf = 0;
+         _serverError = "";
+         _shownSerial = serial;
++        _liveModelCharacter = (string?)reply["role"] ?? "";
+         _reply = reply;
+         if (_shownState == ScanState.Ask && !_shownMapPeek)
+         {
+@@ -1445,13 +1047,11 @@
+     {
+         if (_client.Connected)
+         {
+-            _hud.SetQuickActions(null);
+             string? status = busy;
+             if (string.IsNullOrEmpty(status))
+             {
+                 bool waitingInfer = _shownState is ScanState.Ask or ScanState.Auto && (_shownSerial != _serial || _reply == null);
+                 status = !string.IsNullOrEmpty(_serverError) ? _serverError
+-                    : _modelSwitching ? (Labels.Chinese ? "⏳ 正在切换并加载模型…" : "⏳ Switching & loading model…")
+                     : waitingInfer ? (Labels.Chinese ? "⏳ 正在推理 / 切换模型…" : "⏳ Thinking / switching model…")
+                     : _autoPlayMismatchPaused ? (Labels.Chinese ? "⏸ 自动爬塔已暂停：角色与模型不匹配（切换匹配模型后自动恢复）" : "⏸ Auto-Play paused: character/model mismatch (resumes once matched)")
+                     : !string.IsNullOrEmpty(_autoPlayWarning) ? _autoPlayWarning
+@@ -1461,165 +1061,19 @@
+             return;
+         }
+ 
+-        bool zh = Labels.Chinese;
+-        ManagedServer? srv = _server;
+-        if (srv == null)
+-        {
+-            _hud.SetQuickActions(null);
+-            _hud.SetStatus((zh ? "未连接推理服务（自动重连中）" : "inference server not connected (retrying) ") + _cfg.ServerHost + ":" + _client.Port);
+-            return;
+-        }
+-
+-        switch (srv.State)
+-        {
+-            case ManagedServerState.WaitingForModels:
+-                _hud.SetStatus(zh
+-                    ? "未找到模型权重 (.pt)：请从 GitHub 下载角色权重放入 models 目录（放好后几秒内自动启动，无需重启游戏）"
+-                    : "No .pt model weights found: download weights from GitHub into the models folder (auto-starts in seconds, no restart needed)");
+-                _hud.SetQuickActions(new (string, Action)[]
+-                {
+-                    (zh ? "📂 打开模型目录" : "📂 Open Models Folder", srv.OpenModelsFolder),
+-                    (zh ? "🌐 下载模型" : "🌐 Download Models", srv.OpenDownloadPage),
+-                });
+-                break;
+-
+-            case ManagedServerState.InstallingPython:
+-                _hud.SetStatus(zh
+-                    ? "首次启动：未检测到本机 Python，正在自动下载绿色便携版 Python 3.11（仅约 11 MB，免安装不改系统）…"
+-                    : "First-time setup: downloading portable Python 3.11 (~11 MB, isolated, no system install)…");
+-                _hud.SetQuickActions(new (string, Action)[]
+-                {
+-                    (zh ? "📄 查看进度日志" : "📄 View Setup Log", srv.OpenLogFile),
+-                });
+-                break;
+-
+-            case ManagedServerState.CreatingVenv:
+-                _hud.SetStatus(zh
+-                    ? "首次启动：正在自动创建独立 Python 虚拟环境，请稍候…"
+-                    : "First-time setup: creating isolated Python environment…");
+-                _hud.SetQuickActions(new (string, Action)[]
+-                {
+-                    (zh ? "📄 查看进度日志" : "📄 View Setup Log", srv.OpenLogFile),
+-                });
+-                break;
+-
+-            case ManagedServerState.InstallingDeps:
+-                {
+-                    string prog = srv.Detail;
+-                    _hud.SetStatus(string.IsNullOrEmpty(prog)
+-                        ? (zh
+-                            ? "首次启动：正在安装 PyTorch / NumPy（自动测速选源，仅首次需 1~3 分钟）…"
+-                            : "First-time setup: installing PyTorch / NumPy (auto-selecting fastest mirror)…")
+-                        : (zh
+-                            ? $"首次启动：{prog}"
+-                            : $"First-time setup: {prog}"));
+-                    _hud.SetQuickActions(new (string, Action)[]
+-                    {
+-                        (zh ? "📄 查看进度日志" : "📄 View Setup Log", srv.OpenLogFile),
+-                    });
+-                    break;
+-                }
+-
+-            case ManagedServerState.Starting:
+-            case ManagedServerState.Idle:
+-                _hud.SetStatus(zh
+-                    ? "正在自动启动本地 AI 推理服务并加载模型…"
+-                    : "Starting local AI inference server & loading model…");
+-                _hud.SetQuickActions(null);
+-                break;
+-
+-            case ManagedServerState.Running:
+-                _client.WakeReconnect();
+-                _hud.SetStatus(zh
+-                    ? "本地 AI 推理服务已就绪，正在连接…"
+-                    : "Local AI inference server ready, connecting…");
+-                _hud.SetQuickActions(null);
+-                break;
+-
+-            case ManagedServerState.NoPython:
+-                _hud.SetStatus(zh
+-                    ? "未检测到 Python 3.10+：请安装 Python 3.11/3.12（务必勾选 Add python.exe to PATH）后点击重试"
+-                    : "Python 3.10+ not found: install Python 3.11/3.12 (check 'Add to PATH') then click Retry");
+-                _hud.SetQuickActions(new (string, Action)[]
+-                {
+-                    (zh ? "🌐 下载 Python" : "🌐 Get Python", srv.OpenPythonDownloadPage),
+-                    (zh ? "🔄 重试" : "🔄 Retry", srv.RequestRestart),
+-                    (zh ? "📄 日志" : "📄 Log", srv.OpenLogFile),
+-                });
+-                break;
+-
+-            case ManagedServerState.InstallFailed:
+-            case ManagedServerState.Failed:
+-                string err = string.IsNullOrEmpty(srv.Detail) ? "" : $" ({srv.Detail})";
+-                _hud.SetStatus((zh ? "本地推理服务启动失败" : "Local inference server failed") + err);
+-                _hud.SetQuickActions(new (string, Action)[]
+-                {
+-                    (zh ? "🔄 重试" : "🔄 Retry", srv.RequestRestart),
+-                    (zh ? "📂 模型目录" : "📂 Models", srv.OpenModelsFolder),
+-                    (zh ? "📄 查看日志" : "📄 View Log", srv.OpenLogFile),
+-                });
+-                break;
+-
+-            case ManagedServerState.NoServerFiles:
+-                _hud.SetStatus(zh
+-                    ? "未找到内置推理服务文件 (server/)，请手动启动推理服务或重新订阅最新工坊版本"
+-                    : "Bundled server/ files not found; start inference server manually or re-subscribe Workshop");
+-                _hud.SetQuickActions(null);
+-                break;
+-
+-            default:
+-                _hud.SetQuickActions(null);
+-                _hud.SetStatus((zh ? "未连接推理服务（自动重连中）" : "inference server not connected (retrying) ") + _cfg.ServerHost + ":" + _client.Port);
+-                break;
+-        }
++        _hud.SetStatus(_client.Status);
+     }
+ 
+     private void UpdateHeaderModel()
+     {
+-        JsonObject? hello = _client.Hello;
+-        string modelLabel = string.IsNullOrEmpty(_liveModelFile) ? _liveModelName : Path.GetFileNameWithoutExtension(_liveModelFile);
+-        int modelVer = _liveModelVersion;
+-        if (string.IsNullOrEmpty(modelLabel) && hello?["model"] is JsonObject m)
+-        {
+-            modelLabel = (string?)m["name"] ?? "";
+-            if (m["version"] is JsonValue hv && hv.TryGetValue(out int hvi))
+-            {
+-                modelVer = hvi;
+-            }
+-        }
+-        string modePrefix = string.Equals(_liveSelectionMode, "manual", StringComparison.OrdinalIgnoreCase)
+-            ? (Labels.Chinese ? "[手动] " : "[Pin] ")
+-            : "";
+-        string autoBadge = !_autoPlay.Enabled
+-            ? ""
+-            : _autoPlayMismatchPaused
+-                ? (Labels.Chinese ? " · 自动暂停(不匹配)" : " · AUTO PAUSED")
+-                : (Labels.Chinese ? " · 自动运行" : " · AUTO");
+-        string proto = _client.Connected ? CurrentProtocolTag() : "";
+-        string portNote = _server != null && _cfg.AutoManageServer && _server.EffectivePort != _cfg.ServerPort
+-            ? $" · :{_server.EffectivePort}"
+-            : "";
+-        if (!string.IsNullOrEmpty(modelLabel))
+-        {
+-            string formatted = Labels.FormatModelVersion(modelLabel, modelVer, proto);
+-            string fullTooltip = Labels.FormatModelVersion(string.IsNullOrEmpty(_liveModelFile) ? modelLabel : _liveModelFile, modelVer, proto);
+-            _hud.SetModel(modePrefix + formatted + autoBadge + portNote, fullTooltip);
+-        }
+-        else if (_autoPlay.Enabled)
+-        {
+-            string txt = _autoPlayMismatchPaused
+-                ? (Labels.Chinese ? "自动暂停(不匹配)" : "AUTO PAUSED")
+-                : (Labels.Chinese ? "自动运行" : "AUTO");
+-            _hud.SetModel(txt + portNote, txt + portNote);
+-        }
+-        else
+-        {
+-            _hud.SetModel("", "");
+-        }
++        string model = _liveModelCharacter.Length == 0 ? "SpireNet v2.1" : Labels.CharacterName(_liveModelCharacter) + " · v2.1";
++        if (_autoPlay.Enabled) model += Labels.Chinese ? " · 自动" : " · AUTO";
++        _hud.SetModel(model, model + " · " + CurrentProtocolTag());
+     }
+ 
+     private void Render()
+     {
++        RefreshTouchActions();
+         UpdateHeaderModel();
+         UpdateMismatchWarning();
+         if (_shownState is ScanState.NoRun or ScanState.Multiplayer)
+@@ -1655,9 +1109,7 @@
+             {
+                 pending.Add(new HudRow { Text = _shownLabels[i], Prob = 0, DeltaLogit = 0, Pending = true });
+             }
+-            string waitFooter = _modelSwitching
+-                ? (Labels.Chinese ? "切换模型中…" : "switching model…")
+-                : (Labels.Chinese ? "推理中…" : "thinking…");
++            string waitFooter = Labels.Chinese ? "推理中…" : "thinking…";
+             _hud.SetRows(pending, Array.Empty<HudRow>(), "", waitFooter);
+             if (_shownState == ScanState.Auto && !_settings.Visible && _shownAutoIndex >= 0 && _shownAutoIndex < _shownActions.Count)
+             {
+@@ -1727,9 +1179,7 @@
+                 extra.Add(h);
+             }
+         }
+-        string modelFooter = string.IsNullOrEmpty(_liveModelFile)
+-            ? ""
+-            : " · " + Labels.FormatModelVersion(_liveModelFile, _liveModelVersion, CurrentProtocolTag());
++        string modelFooter = " · " + CurrentProtocolTag();
+         string footer = (Labels.Chinese
+             ? $"熵 {Num(reply["entropy"]):0.00} (归一 {Num(reply["entropy_norm"]):0.00}) · 合法动作 {acts.Count} · 步 {_step} · 编码 {_encodeMs:0.0} ms"
+             : $"entropy {Num(reply["entropy"]):0.00} (norm {Num(reply["entropy_norm"]):0.00}) · {acts.Count} legal · step {_step} · encode {_encodeMs:0.0} ms")

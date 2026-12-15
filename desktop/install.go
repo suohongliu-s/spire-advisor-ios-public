@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-const release = "https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.2.0-beta.2/"
+const release = "https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.3.0-beta.1/"
 const weightsName = "STS2-v0.114.0-A10-six-roles-19M-EMA-v2.1.zip"
 
 type asset struct {
@@ -28,15 +28,15 @@ type asset struct {
 }
 
 var weights = asset{weightsName, "https://github.com/YuuLuo/spirenet/releases/download/v2.1/" + weightsName, "6cc8aed62173f945b78f9c3edbccd32542c607a271fb25b4e1246aa8e7bb016d", 429296040}
-var kit = asset{"SpireAdvisor-iOS-Installer.zip", release + "SpireAdvisor-iOS-Installer.zip", "d79b27090f11ba3c607a4a8a41a85cf5cf91a0a6b5228a1c822978bc62c9a52a", 32052725}
-var mod = asset{"SpireAdvisor-Mod.zip", release + "SpireAdvisor-Mod.zip", "17f124b0ee0f4936d03f348f7b3a947e9dc65a19b77944d1e90af17b55d7211e", 291555}
+var kit = asset{"SpireAdvisor-iOS-Installer.zip", release + "SpireAdvisor-iOS-Installer.zip", "371a4a4834b42c34be6f2ad2237225b003021a30e47d7b6dd9ff5b978a2f112b", 8182643}
+var mod = asset{"SpireAdvisor-Mod.zip", release + "SpireAdvisor-Mod.zip", "c79a533084c7225bea19ea6db9e7df420085102781f9aea29a6308b9101a30c8", 317920}
 
-// Companion inputs pinned by the beta.2 kit. Use the raw commit URL for
+// Companion inputs pinned by the v0.3.0-beta.1 kit. Use the raw commit URL for
 // localization so public installs do not consume the GitHub REST API quota.
 var kitInputs = []asset{
 	{"fair-localization-eng.json", "https://raw.githubusercontent.com/YuuLuo/spire-advisor/e4e55d5c72b6e3ef425ffd2249d6d971ad799e6a/vocab/fair-localization-eng.json", "06200e3a94994feae0fcf635876dd9eefe3e27168b183b176626769147d685a8", 651550},
 	{"SpireAdvisor-encoder.zip", "https://codeload.github.com/YuuLuo/spire-advisor/zip/3c6c5f5646283cf95073fc73f9b2ef6da147a993", "9b6412df6b6b685f3d335b285cdc8b0c18e7e3e25300be7a201039af529f06f1", 2033298},
-	{"STS2Mobile-1.4.0.ipa", "https://github.com/MikeMikerson/sts2-ios-launcher-public/releases/download/v1.4.0/STS2Mobile-1.4.0.ipa", "2913cc366d72e11330e9c54fad6c04179118f0d2a82f2031cceed56f4190d315", 129737677},
+	{"STS2Mobile-1.5.0.ipa", "https://github.com/MikeMikerson/sts2-ios-launcher-public/releases/download/v1.5.0/STS2Mobile-1.5.0.ipa", "2825a9fd564d39c670d7f313ca98a37ead46df3144dfb3f9e464cee221ca0496", 130571364},
 	{"Python-3.13-iOS-support.b18.tar.gz", "https://github.com/beeware/Python-Apple-support/releases/download/3.13-b18/Python-3.13-iOS-support.b18.tar.gz", "d06acf2a9c7964a8689566353a0e707402eff822037de5e29ba0e16040f7047d", 34524958},
 	{"numpy-2.5.2.post1-cp313-cp313-ios_17_0_arm64_iphoneos.whl", "https://api.anaconda.org/download/beeware/numpy/2.5.2.post1/numpy-2.5.2.post1-cp313-cp313-ios_17_0_arm64_iphoneos.whl", "9fd06cac5ce4ba16decd52c189b5046cb727a36a9a1e50dbd3cc38c512cac1a3", 5560871},
 }
@@ -338,7 +338,7 @@ func assemble(cache, outputRoot string, tell report) (string, error) {
 	if e = os.WriteFile(filepath.Join(staging, mod.Name), data, 0600); e != nil {
 		return "", e
 	}
-	dest := filepath.Join(outputRoot, "SpireAdvisor-beta.2-"+strings.TrimPrefix(filepath.Base(staging), ".spire-"))
+	dest := filepath.Join(outputRoot, "SpireAdvisor-v0.3.0-beta.1-"+strings.TrimPrefix(filepath.Base(staging), ".spire-"))
 	if e = os.Rename(staging, dest); e != nil {
 		return "", e
 	}
