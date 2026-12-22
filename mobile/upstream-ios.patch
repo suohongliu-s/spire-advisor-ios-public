@@ -15,7 +15,7 @@
      public static Config Config = null!;
 -    public static ManagedServer? Server;
      public static AdvisorLoop? Loop;
- 
+
      public static void Init()
 @@ -53,12 +52,12 @@
              // Logs, decision logs, frame dumps, persistent models/, and Workshop-safe configs live outside the game's save directory.
@@ -26,7 +26,7 @@
                  : envLogDir;
              DataDir = dataDir;
              Log.Open(dataDir);
- 
+
 -            string configPath = ResolveConfigPath(ModDir, dataDir);
 +            string configPath = Path.Combine(dataDir, "SpireAdvisor.config.json");
              try
@@ -59,7 +59,7 @@
 -        }
 -        catch { }
      }
- 
+
      private static void TryInstallPatch(string name, Action install)
 @@ -154,13 +144,13 @@
              await game.GameStartupComplete;
@@ -82,13 +82,13 @@
 @@ -47,6 +47,7 @@
          | ResetFlag.Calc6Truth
          | ResetFlag.Calc6r6Truth;
- 
+
 +    private readonly Dictionary<string, int> roleFlags = new(StringComparer.Ordinal);
      public readonly VocabSet Vocab;
      public readonly int CatalogHash;
      public readonly ObsEncoder Encoder;
 @@ -64,6 +65,9 @@
- 
+
      public FrameSource(string vocabDir, string gameVersion)
      {
 +        var roles = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(vocabDir, "roles.json")))!.AsObject();
@@ -118,7 +118,7 @@
  using MegaCrit.Sts2.Core.Nodes.CommonUi;
  using SpireAdvisor.Decisions;
 -using SpireAdvisor.Net;
- 
+
  namespace SpireAdvisor.Ui;
 -
 -public readonly struct ModelOption
@@ -140,15 +140,22 @@
 -        IsDread = isDread;
 -    }
 -}
- 
+
  /// <summary>
  /// In-game Settings overlay (Layer 95, toggled via HUD header button or F11, closed via Esc/F11).
-@@ -41,25 +20,11 @@
+@@ -35,31 +14,17 @@
+ /// every timing/delay parameter with slider + step buttons, quick toggles, live immediate application,
+ /// debounced persistence to SpireAdvisor.config.json, and Reset Defaults.
+ /// </summary>
+-public sealed class SettingsPanel : IDisposable
++public sealed partial class SettingsPanel : IDisposable
+ {
+     private readonly Config _cfg;
      private readonly string _configPath;
      private readonly Func<bool> _getAutoplayEnabled;
      private readonly Action<bool> _setAutoplayEnabled;
 -    private readonly ManagedServer? _server;
- 
+
      private readonly CanvasLayer _layer;
      private readonly PanelContainer _panel;
      private readonly ScrollContainer _scroll;
@@ -167,21 +174,23 @@
 -    private readonly StyleBoxFlat _modelHoverStyle;
 -    private readonly StyleBoxFlat _modelFailedStyle;
      private readonly float _scale;
- 
+
      private readonly LineEdit _presetNameInput;
-@@ -94,12 +59,6 @@
+@@ -94,13 +59,7 @@
      /// <summary>Invoked when the settings overlay closes so the advisor loop can immediately refresh UI highlights.</summary>
      public Action? Closed;
- 
+
 -    /// <summary>Invoked when the user clicks "Auto" or a specific .pt model in Settings.</summary>
 -    public Action<string>? SelectModelRequested;
 -
 -    /// <summary>Invoked when Settings opens or the user clicks Refresh to hot-scan models/.</summary>
 -    public Action? RefreshModelsRequested;
 -
-     public bool Visible => _layer.Visible;
- 
+-    public bool Visible => _layer.Visible;
++    public bool Visible => formVisible;
+
      public Vector2 PanelPosition => _panel.Position;
+
 @@ -111,7 +70,6 @@
          float scale,
          Func<bool> getAutoplayEnabled,
@@ -198,10 +207,63 @@
          _onEscPressed = () =>
          {
              if (Visible)
-@@ -274,42 +231,7 @@
+@@ -173,10 +130,6 @@
+         root.AddChild(head);
+
+         MakeLabel(head, zh ? $"⚙ SpireAdvisor v{Entry.Version} · 设置" : $"⚙ SpireAdvisor v{Entry.Version} · Settings", 17, accent, bold: true);
+-        if (Entry.IsBetaVersion)
+-        {
+-            head.AddChild(Hud.CreateBetaBadge(_scale));
+-        }
+         Control headSpacer = new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
+         head.AddChild(headSpacer);
+         MakeLabel(head, $"{cfg.SettingsKey} / Esc", 12, accentDim);
+@@ -195,6 +148,8 @@
+         Label presetTitle = MakeLabel(presetRow, zh ? "节奏预设:" : "Presets:", 13, accent, bold: true);
+         presetTitle.CustomMinimumSize = new Vector2(68 * _scale, 0);
+
++        nativeTab = 2;
++        NativeField("section", zh ? "速度预设" : "Speed presets");
+         AddPresetButton(presetRow, zh ? "极速" : "Fast",
+             combat: 280, endTurn: 350, cardSel: 450, map: 900, macro: 700, shopOpen: 600, autoProc: 250, gameOver: 2500, menuStart: 1500);
+         AddPresetButton(presetRow, zh ? "标准 (默认)" : "Standard",
+@@ -224,6 +179,7 @@
+         _scroll.AddChild(body);
+
+         // ---- Section 0: Interface & Display (Language, Scale, TopN, TopP, Extra Rows) ----
++        nativeTab = 1;
+         AddSectionHeader(body, zh ? "界面与显示" : "Interface & Display");
+
+         HFlowContainer langRow = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+@@ -233,6 +189,7 @@
+
+         Label langTitle = MakeLabel(langRow, zh ? "界面语言:" : "Language:", 12, Hud.Muted);
+         langTitle.CustomMinimumSize = new Vector2(72 * _scale, 0);
++        NativeField("section", zh ? "界面语言" : "Language");
+         AddChoicePill(langRow, zh ? "跟随游戏" : "Follow Game",
+             () => Config.NormalizeLanguage(_cfg.Language) == "auto",
+             () => ApplyLanguage("auto"));
+@@ -243,7 +200,7 @@
+             () => Config.NormalizeLanguage(_cfg.Language) == "en",
+             () => ApplyLanguage("en"));
+
+-        AddScaleRow(body, zh ? "界面缩放" : "HUD Scale");
++        AddScaleRow(body, zh ? "游戏内高亮缩放" : "Highlight scale");
+
+         HFlowContainer dispRow = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+         dispRow.AddThemeConstantOverride("h_separation", (int)(8 * _scale));
+@@ -264,6 +221,7 @@
+         topPLabel.TooltipText = zh
+             ? "仅展示累计概率达到该阈值的动作（始终保留第 1 推荐）"
+             : "Hide low-probability tail actions past this cumulative cutoff (always keeps #1)";
++        NativeField("section", zh ? "简洁页显示到累计概率" : "Compact view probability cutoff");
+         AddChoicePill(dispRow, zh ? "不限" : "Off", () => _cfg.TopP >= 0.999f, () => SetTopP(1.0f));
+         AddChoicePill(dispRow, "99%", () => Math.Abs(_cfg.TopP - 0.99f) < 0.005f, () => SetTopP(0.99f));
+         AddChoicePill(dispRow, "95%", () => Math.Abs(_cfg.TopP - 0.95f) < 0.005f, () => SetTopP(0.95f));
+@@ -274,44 +232,10 @@
              v => { _cfg.ShowCombatExtraRows = v; NotifyChanged(immediateSave: true); },
              expand: false);
- 
+
 -        // ---- Section 1: Model Selection (Auto / Manual) ----
 -        _modelAutoActiveStyle = MakeStyle(new Color(Hud.Good, 0.20f), new Color(Hud.Good, 0.82f), 6, 8, 4);
 -        _modelManualActiveStyle = MakeStyle(new Color(accent, 0.22f), new Color(accent, 0.90f), 6, 8, 4);
@@ -239,10 +301,13 @@
 -        _modelEmptyLabel = MakeLabel(body, zh ? "模型目录暂无 .pt 文件，请放入权重后点击「刷新列表」" : "No .pt files found; add weights and click Refresh", 12, Hud.Muted);
 -        _modelEmptyLabel.Visible = false;
 +        AddSectionHeader(body, zh ? "本机推理 · 按角色自动选择模型" : "On device · automatic character selection");
- 
+
          // ---- Section 2: Quick Toggles ----
++        nativeTab = 0;
          AddSectionHeader(body, zh ? "功能开关" : "Feature Toggles");
-@@ -347,33 +269,6 @@
+         HFlowContainer toggleFlow = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+         toggleFlow.AddThemeConstantOverride("h_separation", (int)(8 * _scale));
+@@ -347,33 +271,6 @@
              () => _cfg.ShowTopbarWinrate,
              v => { _cfg.ShowTopbarWinrate = v; NotifyChanged(immediateSave: true); },
              expand: false);
@@ -273,18 +338,62 @@
 -            Button dlModels = MakeButton(srvRow, zh ? "🌐 下载权重" : "🌐 Weights", 12, new Color(1f, 1f, 1f, 0.06f), new Color(accentDim, 0.60f), Hud.Cream);
 -            dlModels.Pressed += _server.OpenDownloadPage;
 -        }
- 
+
          // Auto-restart target mode, character & ascension (default: follow last played run)
          HFlowContainer restartFlow = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-@@ -716,180 +611,10 @@
+@@ -444,6 +341,7 @@
+             compact: true);
+
+         // ---- Section 3: Custom Speed Presets (TODO #2) ----
++        nativeTab = 2;
+         AddSectionHeader(body, zh ? "自定义速度模板（保存全部 12 项时长）" : "Custom Speed Presets (All 12 Timers)");
+
+         HBoxContainer savePresetRow = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+@@ -483,9 +381,11 @@
+
+         _customPresetsEmptyLabel = MakeLabel(body, zh ? "暂无自定义模板：调好下方时长后输入名称即可一键保存与切换" : "No custom presets yet: tune timers below, enter a name, and click Save Preset", 12, Hud.Muted);
+         _customPresetsEmptyLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
++        BindNativePresets();
+         RebuildCustomPresetsUi();
+
+         // ---- Section 4: Combat & Action Delays ----
++        nativeTab = 3;
+         AddSectionHeader(body, zh ? "战斗与操作时长（毫秒 / 秒）" : "Combat & Action Delays (ms / s)");
+
+         AddTimerRow(body,
+@@ -576,6 +476,8 @@
+
+         Button resetBtn = MakeButton(foot, zh ? "恢复默认" : "Reset Defaults", 13, new Color(Hud.Bad, 0.14f), new Color(Hud.Bad, 0.55f), Hud.Cream);
+         resetBtn.TooltipText = zh ? "恢复默认数值与界面选项（不会删除已保存的自定义速度模板）" : "Restore default values & display options (keeps saved custom speed presets)";
++        nativeTab = 0;
++        NativeField("reset", resetBtn.Text, edit: _ => ResetDefaults());
+         resetBtn.Pressed += ResetDefaults;
+
+         Button closeBtn = MakeButton(foot, zh ? "关闭" : "Close", 13, new Color(accent, 0.18f), new Color(accent, 0.80f), accent);
+@@ -604,10 +506,11 @@
+     }
+
+     private static string DefaultStatusText() =>
+-        Labels.Chinese ? "拖动面板顶部可移动 · 所有修改实时生效并自动保存" : "Drag panel to move · Changes apply live & auto-save";
++        Labels.Chinese ? "设置即时生效并自动保存" : "Changes apply and save automatically";
+
+     private void ShowToast(string text, Color color, double durationMs = 2200)
+     {
++        formDirty = true;
+         _statusLabel.Text = text;
+         _statusLabel.AddThemeColorOverride("font_color", color);
+         _savedToastUntilMs = (_lastTickMs > 0 ? _lastTickMs : Time.GetTicksMsec()) + durationMs;
+@@ -716,189 +619,18 @@
      public void Show()
      {
          RefreshFromConfig();
 -        RefreshModelsRequested?.Invoke();
-         FitToViewport();
-         _layer.Visible = true;
+-        FitToViewport();
+-        _layer.Visible = true;
++        formVisible = true;
++        SyncNativeForm();
          BindEsc();
-         _panel.GrabFocus();
+-        _panel.GrabFocus();
 -    }
 -
 -    public void SetModelState(
@@ -455,18 +564,51 @@
 -        }
 -        _modelEmptyLabel.Visible = models.Count == 0;
      }
- 
+
      public void Hide() => Hide(fromEsc: false);
-@@ -1013,7 +738,7 @@
+
+     private void Hide(bool fromEsc)
+     {
+-        bool wasVisible = _layer.Visible;
++        bool wasVisible = formVisible;
+         FlushSaveNow();
+-        _layer.Visible = false;
++        formVisible = false;
+         _dragging = false;
+         if (_panel.HasFocus())
+         {
+@@ -979,6 +711,7 @@
+
+     public void RefreshFromConfig()
+     {
++        formDirty = true;
+         _suppressCallbacks = true;
+         try
+         {
+@@ -996,6 +729,7 @@
+     public void Tick(double nowMs)
+     {
+         _lastTickMs = nowMs;
++        SyncNativeForm();
+         if ((_escReleasedBound || _escBlocking) && !Visible && _escReleaseCleanupAtMs > 0
+             && (nowMs >= _escReleaseCleanupAtMs || (nowMs >= _escReleaseMinCleanupMs && !Input.IsKeyPressed(Key.Escape))))
+         {
+@@ -1008,12 +742,13 @@
+         if (_savedToastUntilMs > 0 && nowMs >= _savedToastUntilMs)
+         {
+             _savedToastUntilMs = 0;
++            formDirty = true;
+             _statusLabel.Text = DefaultStatusText();
+             _statusLabel.AddThemeColorOverride("font_color", Hud.Muted);
          }
      }
- 
+
 -    private void FitToViewport()
 +    public void FitToViewport()
      {
          Vector2 vp = _panel.GetViewportRect().Size;
          if (vp.X <= 0 || vp.Y <= 0)
-@@ -1039,7 +764,7 @@
+@@ -1039,13 +774,14 @@
          {
              Vector2 p = _panel.Position;
              p.X = Math.Clamp(p.X, 0, Math.Max(0, vp.X - size.X));
@@ -475,7 +617,61 @@
              _panel.Position = p;
          }
      }
-@@ -1412,7 +1137,6 @@
+
+     private void AddChoicePill(Control parent, string label, Func<bool> isSelected, Action onSelect)
+     {
++        NativeField("choice", label, () => new System.Text.Json.Nodes.JsonObject { ["on"] = isSelected() }, _ => onSelect());
+         Color accent = Hud.ThemeAccent;
+         Color accentDim = Hud.ThemeAccentDim;
+         Button b = MakeButton(parent, label, 12, new Color(1f, 1f, 1f, 0.05f), new Color(accentDim, 0.45f), Hud.Cream);
+@@ -1151,6 +887,9 @@
+                 CommitScale((int)Math.Round(slider.Value));
+             }
+         };
++        NativeField("timer", label, () => new System.Text.Json.Nodes.JsonObject {
++            ["min"] = 65, ["max"] = 180, ["limit"] = 180, ["step"] = 5,
++            ["value"] = (int)Math.Round(_cfg.HudScale * 100), ["display"] = $"{_cfg.HudScale:0%}" }, CommitScale);
+         minus.Pressed += () => CommitScale((int)Math.Round(_cfg.HudScale * 100f) - 5);
+         plus.Pressed += () => CommitScale((int)Math.Round(_cfg.HudScale * 100f) + 5);
+
+@@ -1172,6 +911,7 @@
+     {
+         Color accent = Hud.ThemeAccent;
+         Button b = MakeButton(parent, label, 12, new Color(accent, 0.10f), new Color(accent, 0.45f), Hud.Cream);
++        NativeField("button", label, edit: _ => b.EmitSignal(BaseButton.SignalName.Pressed));
+         b.Pressed += () =>
+         {
+             _cfg.AutoplayDelayCombatCardMs = combat;
+@@ -1191,6 +931,8 @@
+
+     private void AddTogglePill(Control parent, string label, Func<bool> getter, Action<bool> setter, bool expand = true)
+     {
++        NativeField("toggle", label, () => new System.Text.Json.Nodes.JsonObject { ["on"] = getter() },
++            v => { setter(v != 0); RefreshFromConfig(); });
+         Color accent = Hud.ThemeAccent;
+         Color accentDim = Hud.ThemeAccentDim;
+         Button b = MakeButton(parent, label, 12, new Color(1f, 1f, 1f, 0.06f), new Color(accent, 0.35f), Hud.Cream);
+@@ -1234,6 +976,9 @@
+         Func<int, string> formatIndex,
+         bool compact = false)
+     {
++        NativeField("cycle", label, () => new System.Text.Json.Nodes.JsonObject {
++            ["value"] = getIndex(), ["max"] = count - 1, ["display"] = formatIndex(getIndex()) },
++            idx => { setIndex(Math.Clamp(idx, 0, count - 1)); RefreshFromConfig(); });
+         Color accent = Hud.ThemeAccent;
+         Color accentDim = Hud.ThemeAccentDim;
+         HBoxContainer wrap = new HBoxContainer
+@@ -1380,6 +1125,9 @@
+                 FlushSaveNow();
+             }
+         };
++        NativeField("timer", label, () => new System.Text.Json.Nodes.JsonObject {
++            ["min"] = minMs, ["max"] = Math.Max(sliderMaxMs, getter()), ["limit"] = hardMaxMs, ["step"] = stepMs,
++            ["value"] = getter(), ["display"] = FormatMs(getter(), zeroLabel) }, value => Apply(value, immediateSave: true));
+         minus.Pressed += () => Apply(getter() - stepMs, immediateSave: true);
+         plus.Pressed += () => Apply(getter() + stepMs, immediateSave: true);
+
+@@ -1412,7 +1160,6 @@
          _cfg.ResetSettingsToDefaults();
          RefreshFromConfig();
          NotifyChanged(immediateSave: true);
@@ -483,26 +679,22 @@
          bool needRebuild = Math.Abs(oldScale - _cfg.HudScale) >= 0.005f
              || !string.Equals(oldLang, Config.NormalizeLanguage(_cfg.Language), StringComparison.OrdinalIgnoreCase);
          if (needRebuild)
---- a/mod/src/Ui/Hud.cs
-+++ b/mod/src/Ui/Hud.cs
-@@ -365,7 +365,7 @@
-         _detailBtn.Text = zh ? "详情" : "Details";
-         _detailBtn.TooltipText = zh ? $"切换详细数据 ({_detailKey})" : $"Toggle detailed metrics ({_detailKey})";
-         _collapseBtn.Text = zh ? "收起" : "Fold";
--        _collapseBtn.TooltipText = zh ? $"折叠为迷你悬浮条（按 {_toggleKey} 可完全隐藏）" : $"Collapse to mini pill (press {_toggleKey} to fully hide)";
-+        _collapseBtn.TooltipText = zh ? $"收起 / 展开 ({_toggleKey})" : $"Fold / Show ({_toggleKey})";
-         _settingsBtn.Text = "⚙";
-         _settingsBtn.TooltipText = zh ? $"打开 SpireAdvisor 设置 ({_settingsKey})" : $"Open SpireAdvisor settings ({_settingsKey})";
-         _miniExpandBtn.Text = zh ? "展开" : "Show";
-@@ -478,7 +478,7 @@
-         _panel.CustomMinimumSize = new Vector2(targetW, 0);
-     }
- 
--    private void ResetSize()
-+    public void ResetSize()
+@@ -1428,6 +1175,7 @@
+
+     private void NotifyChanged(bool immediateSave)
      {
-         Vector2 vp = GetViewportSize(_panel);
-         ApplyPanelMinWidth(vp);
++        formDirty = true;
+         Changed?.Invoke();
+         if (immediateSave)
+         {
+@@ -1464,6 +1212,7 @@
+
+     private void AddSectionHeader(Control parent, string text)
+     {
++        NativeField("section", text);
+         Color accent = Hud.ThemeAccent;
+         HBoxContainer h = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+         h.AddThemeConstantOverride("separation", (int)(8 * _scale));
 --- a/mod/src/Advisor/Advisor.cs
 +++ b/mod/src/Advisor/Advisor.cs
 @@ -28,7 +28,6 @@
@@ -536,9 +728,9 @@
      private int _rfMismatchStreak;
      private int _lastMismatchRf;
 @@ -120,22 +107,16 @@
- 
+
      public void RequestImmediateScan() => _nextScan = 0;
- 
+
 -    public AdvisorLoop(Config cfg, string configPath, FrameSource frames, Node root, ManagedServer? server = null)
 +    public AdvisorLoop(Config cfg, string configPath, FrameSource frames, Node root)
      {
@@ -572,7 +764,17 @@
              settingsPos: null,
              reopenSettings: false);
      }
-@@ -192,7 +173,6 @@
+@@ -168,8 +149,7 @@
+         Vector2? settingsPos,
+         bool reopenSettings)
+     {
+-        _hud = new Hud(_root, _cfg.HudScale, hudPos, hudVisible, hudDetailed, hudCollapsed);
+-        _hud.SetKeysHint(_cfg.DetailKey, _cfg.ToggleKey, _cfg.SettingsKey);
++        _hud = new Hud(hudVisible && !hudCollapsed, hudDetailed);
+         _marks = new Highlighter(_root, _cfg.HudScale) { Enabled = _cfg.HighlightEnabled };
+         _settings = new SettingsPanel(
+             _root,
+@@ -192,7 +172,6 @@
                      ConnectionStatus(null);
                  }
              },
@@ -580,25 +782,57 @@
              initialPosition: settingsPos);
          _settings.Changed = () =>
          {
-@@ -210,8 +190,6 @@
+@@ -210,22 +189,6 @@
              _lastMarked = -1;
              _nextScan = 0;
          };
 -        _settings.SelectModelRequested = RequestSelectModel;
 -        _settings.RefreshModelsRequested = () => RequestListModels(refresh: true);
-         _hud.OpenSettings = () => _settings.Toggle();
-         _hud.DetailToggled = () => Render();
-         _hud.CollapsedChanged = collapsed =>
-@@ -225,7 +203,7 @@
-             _cfg.HudY = p.Y;
-             try { _cfg.Save(_configPath); } catch { }
-         };
+-        _hud.OpenSettings = () => _settings.Toggle();
+-        _hud.DetailToggled = () => Render();
+-        _hud.CollapsedChanged = collapsed =>
+-        {
+-            _cfg.HudCollapsed = collapsed;
+-            try { _cfg.Save(_configPath); } catch { }
+-        };
+-        _hud.Moved = p =>
+-        {
+-            _cfg.HudX = p.X;
+-            _cfg.HudY = p.Y;
+-            try { _cfg.Save(_configPath); } catch { }
+-        };
 -        SyncSettingsModelState();
-+        RefreshTouchActions();
          if (reopenSettings)
          {
              _settings.Show();
-@@ -338,7 +316,13 @@
+@@ -237,8 +200,8 @@
+         _pendingUiRebuild = false;
+         bool wasSettingsOpen = _settings.Visible;
+         Vector2 settingsPos = _settings.PanelPosition;
+-        Vector2 hudPos = _hud.Position;
+-        bool hudVisible = _hud.Visible;
++        Vector2 hudPos = default;
++        bool hudVisible = true;
+         bool hudDetailed = _hud.Detailed;
+         bool hudCollapsed = _hud.Collapsed;
+
+@@ -246,7 +209,6 @@
+         Entry.EnsureFontsForCurrentLanguage();
+
+         try { _settings.Dispose(); } catch { }
+-        try { _hud.Dispose(); } catch { }
+         try { _marks.Dispose(); } catch { }
+
+         BuildUi(hudPos, hudVisible, hudDetailed, hudCollapsed, settingsPos, wasSettingsOpen);
+@@ -291,7 +253,6 @@
+     public void Dispose()
+     {
+         try { _settings.Dispose(); } catch { }
+-        try { _hud.Dispose(); } catch { }
+         try { _marks.Dispose(); } catch { }
+         try { _topBarWinRate.Dispose(); } catch { }
+         try { _client.Dispose(); } catch { }
+@@ -338,7 +299,12 @@
              double now = _clock.Elapsed.TotalMilliseconds;
              Keys();
              CheckReconnect();
@@ -607,13 +841,12 @@
 +            if (size != _viewportSize)
 +            {
 +                _viewportSize = size;
-+                _hud.ResetSize();
 +                if (_settings.Visible) _settings.FitToViewport();
 +            }
              PollReply();
              if (!_client.Connected && _runPwin.HasValue)
              {
-@@ -373,17 +357,17 @@
+@@ -373,17 +339,17 @@
                  _autoPlayMismatchPaused = mismatchPaused;
                  if (mismatchPaused)
                  {
@@ -634,7 +867,18 @@
              if (didStep)
              {
                  _lastError = "";
-@@ -434,25 +418,8 @@
+@@ -398,6 +364,10 @@
+                 Log.Error("advisor loop: " + e);
+             }
+             _hud.SetStatus((Labels.Chinese ? "内部错误（已记录日志）: " : "internal error (logged): ") + msg);
++        }
++        finally
++        {
++            _hud.Flush(_settings.Visible, _marks.Enabled, _cfg.AssistClickEnabled, _autoPlay.Enabled);
+         }
+     }
+
+@@ -434,25 +404,8 @@
          _seenConnectGen = cgen;
          _rfMismatchStreak = 0;
          _lastMismatchRf = 0;
@@ -661,10 +905,10 @@
          bool hadAskDecision = _shownState == ScanState.Ask && (_lastHash != 0 || _step > 0);
          if (hadAskDecision)
          {
-@@ -469,22 +436,8 @@
+@@ -469,22 +422,8 @@
          _shownMapPeek = false;
          _nextScan = 0;
- 
+
 -        // Re-apply persisted manual model selection automatically on fresh server connection.
 -        string wanted = (_cfg.SelectedModel ?? "auto").Trim();
 -        if (!string.IsNullOrEmpty(wanted)
@@ -684,21 +928,21 @@
 +        UpdateHeaderModel();
 +        UpdateMismatchWarning();
      }
- 
+
      private string CurrentRunCharacterId()
-@@ -502,7 +455,7 @@
+@@ -502,7 +441,7 @@
              }
          }
          catch { }
 -        return _liveFrameCharacter;
 +        return "";
      }
- 
+
      private GameMode CurrentRunGameModeEnum()
-@@ -534,360 +487,17 @@
+@@ -534,360 +473,17 @@
          return gm == GameMode.None ? "" : gm.ToString();
      }
- 
+
 -    private void RequestListModels(bool refresh)
 -    {
 -        if (!_client.Connected)
@@ -1044,7 +1288,7 @@
 +        return current.Length > 0 && _liveModelCharacter.Length > 0 &&
 +            !string.Equals(current, _liveModelCharacter, StringComparison.OrdinalIgnoreCase);
      }
- 
+
      private void UpdateMismatchWarning()
      {
 -        string? warn = BuildMismatchWarning(out bool severe);
@@ -1059,12 +1303,12 @@
 +        bool mismatch = IsSevereCharacterMismatch();
 +        _hud.SetWarning(mismatch ? (Labels.Chinese ? "正在切换角色模型" : "Switching character model") : null, mismatch);
      }
- 
+
      private string CurrentProtocolTag()
-@@ -903,28 +513,37 @@
+@@ -903,28 +499,26 @@
          return o.Calc ? "Calc" : "";
      }
- 
+
 -    private void SyncSettingsModelState(string? warn, bool severe)
 -    {
 -        if (!_client.Connected && _availableModels.Count == 0)
@@ -1087,17 +1331,6 @@
 -            severe,
 -            _liveModelVersion,
 -            _client.Connected ? CurrentProtocolTag() : null);
-+    private void RefreshTouchActions()
-+    {
-+        bool zh = Labels.Chinese;
-+        string autoLabel = _autoPlay.Enabled ? (zh ? "停止自动" : "Stop") : (zh ? "自动打牌" : "Auto-play");
-+        string highlight = _marks.Enabled ? (zh ? "✓ 高亮" : "✓ Highlight") : (zh ? "高亮" : "Highlight");
-+        var actions = new List<(string, Action)> { (autoLabel, ToggleAutoplay), (highlight, ToggleHighlights) };
-+        if (_cfg.AssistClickEnabled)
-+            actions.Add((zh ? "执行首选" : "Play best", () => { if (!_settings.Visible) AssistTop(); }));
-+        _hud.SetQuickActions(actions);
-+    }
-+
 +    private void ToggleHighlights()
 +    {
 +        _marks.Enabled = !_marks.Enabled;
@@ -1119,31 +1352,51 @@
 +        ConnectionStatus(null);
 +        Render();
      }
- 
+
      private void Keys()
-@@ -938,16 +557,11 @@
- 
-         if (h && !_highlightDown)
-         {
+@@ -936,42 +530,33 @@
+         bool ap = Input.IsKeyPressed(_autoplayKey);
+         bool st = Input.IsKeyPressed(_settingsKey);
+
+-        if (h && !_highlightDown)
+-        {
 -            _marks.Enabled = !_marks.Enabled;
 -            _cfg.HighlightEnabled = _marks.Enabled;
 -            _cfg.Save(_configPath);
 -            _lastMarked = -1;
 -            _settings.RefreshFromConfig();
--            Render();
++        int touch = Hud.advisor_hud_command();
++        if (touch == 3 || (h && !_highlightDown))
++        {
 +            ToggleHighlights();
-         }
-         if (t && !_toggleDown)
-         {
--            _hud.Toggle();
-+            _hud.SetCollapsed(!_hud.Collapsed, notify: true);
++        }
++        if (touch == 1 || (t && !_toggleDown))
++        {
++            _hud.Toggle();
++            _cfg.HudCollapsed = _hud.Collapsed;
++            try { _cfg.Save(_configPath); } catch { }
              Render();
          }
-         if (d && !_detailDown)
-@@ -961,15 +575,7 @@
+-        if (t && !_toggleDown)
+-        {
+-            _hud.Toggle();
+-            Render();
+-        }
+-        if (d && !_detailDown)
+-        {
++        if (touch == 2 || (d && !_detailDown))
++        {
++            if (_hud.Collapsed) _hud.Toggle();
+             _hud.ToggleDetail();
+             Render();
          }
-         if (ap && !_autoplayDown)
+-        if (a && !_assistDown && _cfg.AssistClickEnabled)
++        if ((touch == 5 || (a && !_assistDown)) && !_settings.Visible && _cfg.AssistClickEnabled)
          {
+             AssistTop();
+         }
+-        if (ap && !_autoplayDown)
+-        {
 -            _autoPlay.Enabled = !_autoPlay.Enabled;
 -            _autoPlay.ResetPending();
 -            _autoPlayWarning = "";
@@ -1153,11 +1406,17 @@
 -            _settings.RefreshFromConfig();
 -            ConnectionStatus(null);
 -            Render();
+-        }
+-        if (st && !_settingsDown)
++        if (touch == 6 || (ap && !_autoplayDown))
++        {
 +            ToggleAutoplay();
-         }
-         if (st && !_settingsDown)
++        }
++        if (touch == 4 || (st && !_settingsDown))
          {
-@@ -1034,7 +640,7 @@
+             _settings.Toggle();
+         }
+@@ -1034,7 +619,7 @@
          _autoSteps = 0;
          _skipNextStepIncrement = false;
          _serverError = "";
@@ -1166,7 +1425,7 @@
          _rfMismatchStreak = 0;
          _lastMismatchRf = 0;
          InputLog.Events.Clear();
-@@ -1052,7 +658,6 @@
+@@ -1052,7 +637,6 @@
              if (r.State == ScanState.Multiplayer)
              {
                  _hud.SetStatus(Labels.Chinese ? "多人对局：暂不支持" : "multiplayer run: not supported");
@@ -1174,7 +1433,7 @@
              }
              else if (!_client.Connected)
              {
-@@ -1063,7 +668,6 @@
+@@ -1063,7 +647,6 @@
                  UpdateHeaderModel();
                  string readyText = Labels.Chinese ? "本地 AI 已就绪 · 等待对局开始" : "AI server ready · waiting for a run";
                  _hud.SetStatus(!string.IsNullOrEmpty(_autoPlayWarning) ? _autoPlayWarning : readyText);
@@ -1182,7 +1441,7 @@
              }
              _hud.SetContext("");
              _hud.ClearRows();
-@@ -1356,9 +960,6 @@
+@@ -1356,9 +939,6 @@
          {
              return;
          }
@@ -1192,7 +1451,7 @@
          if (reply["reset_flags"] is JsonValue rfv && rfv.TryGetValue(out int rf))
          {
              bool changed = ApplyResetFlags(rf);
-@@ -1432,6 +1033,7 @@
+@@ -1432,6 +1012,7 @@
          _lastMismatchRf = 0;
          _serverError = "";
          _shownSerial = serial;
@@ -1200,7 +1459,7 @@
          _reply = reply;
          if (_shownState == ScanState.Ask && !_shownMapPeek)
          {
-@@ -1445,13 +1047,11 @@
+@@ -1445,13 +1026,11 @@
      {
          if (_client.Connected)
          {
@@ -1214,10 +1473,10 @@
                      : waitingInfer ? (Labels.Chinese ? "⏳ 正在推理 / 切换模型…" : "⏳ Thinking / switching model…")
                      : _autoPlayMismatchPaused ? (Labels.Chinese ? "⏸ 自动爬塔已暂停：角色与模型不匹配（切换匹配模型后自动恢复）" : "⏸ Auto-Play paused: character/model mismatch (resumes once matched)")
                      : !string.IsNullOrEmpty(_autoPlayWarning) ? _autoPlayWarning
-@@ -1461,165 +1061,19 @@
+@@ -1461,161 +1040,14 @@
              return;
          }
- 
+
 -        bool zh = Labels.Chinese;
 -        ManagedServer? srv = _server;
 -        if (srv == null)
@@ -1331,7 +1590,7 @@
 -        }
 +        _hud.SetStatus(_client.Status);
      }
- 
+
      private void UpdateHeaderModel()
      {
 -        JsonObject? hello = _client.Hello;
@@ -1374,18 +1633,19 @@
 -        {
 -            _hud.SetModel("", "");
 -        }
-+        string model = _liveModelCharacter.Length == 0 ? "SpireNet v2.1" : Labels.CharacterName(_liveModelCharacter) + " · v2.1";
++        string model = _liveModelCharacter.Length == 0 ? "SpireNet v2.2" : Labels.CharacterName(_liveModelCharacter) + " · v2.2";
 +        if (_autoPlay.Enabled) model += Labels.Chinese ? " · 自动" : " · AUTO";
-+        _hud.SetModel(model, model + " · " + CurrentProtocolTag());
++        _hud.SetModel(model);
      }
- 
+
      private void Render()
-     {
-+        RefreshTouchActions();
-         UpdateHeaderModel();
-         UpdateMismatchWarning();
-         if (_shownState is ScanState.NoRun or ScanState.Multiplayer)
-@@ -1655,9 +1109,7 @@
+@@ -1650,14 +1082,13 @@
+             : kind + _contextLine) + uxNote);
+         if (reply == null)
+         {
++            _hud.SetMetrics(null, null, null, null, null);
+             List<HudRow> pending = new List<HudRow>();
+             for (int i = 0; i < Math.Min(_shownLabels.Count, _cfg.TopN); i++)
              {
                  pending.Add(new HudRow { Text = _shownLabels[i], Prob = 0, DeltaLogit = 0, Pending = true });
              }
@@ -1396,7 +1656,16 @@
              _hud.SetRows(pending, Array.Empty<HudRow>(), "", waitFooter);
              if (_shownState == ScanState.Auto && !_settings.Visible && _shownAutoIndex >= 0 && _shownAutoIndex < _shownActions.Count)
              {
-@@ -1727,9 +1179,7 @@
+@@ -1713,7 +1144,7 @@
+             h.Best = i == 0 && _shownState == ScanState.Ask;
+             int first = merged[i].first;
+             bool withinTopP = !useTopP || i == 0 || (!h.Banned && cumProb < _cfg.TopP);
+-            if (rows.Count < _cfg.TopN && withinTopP)
++            if (_hud.Detailed || (rows.Count < _cfg.TopN && withinTopP))
+             {
+                 rows.Add(h);
+                 if (!h.Banned)
+@@ -1727,15 +1158,13 @@
                  extra.Add(h);
              }
          }
@@ -1405,5 +1674,14 @@
 -            : " · " + Labels.FormatModelVersion(_liveModelFile, _liveModelVersion, CurrentProtocolTag());
 +        string modelFooter = " · " + CurrentProtocolTag();
          string footer = (Labels.Chinese
-             ? $"熵 {Num(reply["entropy"]):0.00} (归一 {Num(reply["entropy_norm"]):0.00}) · 合法动作 {acts.Count} · 步 {_step} · 编码 {_encodeMs:0.0} ms"
-             : $"entropy {Num(reply["entropy"]):0.00} (norm {Num(reply["entropy_norm"]):0.00}) · {acts.Count} legal · step {_step} · encode {_encodeMs:0.0} ms")
+-            ? $"熵 {Num(reply["entropy"]):0.00} (归一 {Num(reply["entropy_norm"]):0.00}) · 合法动作 {acts.Count} · 步 {_step} · 编码 {_encodeMs:0.0} ms"
+-            : $"entropy {Num(reply["entropy"]):0.00} (norm {Num(reply["entropy_norm"]):0.00}) · {acts.Count} legal · step {_step} · encode {_encodeMs:0.0} ms")
++            ? $"熵 {Num(reply["entropy"]):0.00} (归一 {Num(reply["entropy_norm"]):0.00}) · 原始动作 {acts.Count} · 步 {_step} · 编码 {_encodeMs:0.0} ms"
++            : $"entropy {Num(reply["entropy"]):0.00} (norm {Num(reply["entropy_norm"]):0.00}) · {acts.Count} actions · step {_step} · encode {_encodeMs:0.0} ms")
+             + modelFooter;
+-        _hud.SetRows(rows, extra, "", footer);
++        _hud.SetRows(rows, extra, Labels.Chinese ? "其他战斗操作" : "Other combat actions", footer);
+         MarkOnGameUi(merged);
+     }
+
+     private long _lastMarked = -1;

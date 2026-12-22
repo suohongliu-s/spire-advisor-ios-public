@@ -16,8 +16,8 @@ cat >"$bundle/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>SpireAdvisor Assistant</string>
 <key>CFBundleExecutable</key><string>SpireAdvisor</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.1</string>
-<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleShortVersionString</key><string>1.2</string>
+<key>CFBundleVersion</key><string>3</string>
 <key>LSUIElement</key><true/>
 </dict></plist>
 PLIST

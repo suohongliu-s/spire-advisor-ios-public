@@ -4,9 +4,11 @@ using Mono.Cecil.Cil;
 
 if (args.Length != 3 || File.Exists(args[1]))
     throw new ArgumentException("Pass an original BaseLib.dll a new output path and the game assembly directory.");
-const string expected = "fbc867299d10c1d754bd04891dda02841bb6c4e17386c51ed9404de07da19a80";
-if (Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(args[0]))) != expected)
-    throw new InvalidDataException("Expected the original BaseLib 3.4.9 Workshop assembly.");
+const string v349 = "fbc867299d10c1d754bd04891dda02841bb6c4e17386c51ed9404de07da19a80";
+const string v3410 = "584832b77ca07ddd103dddae0030faec793df8504c4c0e43932ead6210c91487";
+var digest = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(args[0])));
+if (digest != v349 && digest != v3410)
+    throw new InvalidDataException("Expected the original BaseLib 3.4.9 or 3.4.10 Workshop assembly.");
 
 using var resolver = new DefaultAssemblyResolver();
 resolver.AddSearchDirectory(args[2]);

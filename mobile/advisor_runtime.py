@@ -82,7 +82,7 @@ def request(text, payload):
     global session_key, cycle, pending, last_key, last_reply
     header = json.loads(text)
     if header["op"] == "hello":
-        return json.dumps({"ok": True, "model": {"name": "SpireNet v2.1"}, "roles": list(roles)})
+        return json.dumps({"ok": True, "model": {"name": "SpireNet v2.2"}, "roles": list(roles)})
     if header["op"] == "selftest":
         for role, spec in roles.items():
             payload = (root / (role + ".obs")).read_bytes()
