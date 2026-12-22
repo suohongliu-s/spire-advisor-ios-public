@@ -134,7 +134,7 @@ func main() {
 	if e != nil {
 		return
 	}
-	a := &app{state: view{Mode: "idle"}, cache: filepath.Join(cache, "SpireAdvisorInstaller", "v0.3.0-beta.1"), output: filepath.Join(home, "Downloads"), last: time.Now()}
+	a := &app{state: view{Mode: "idle"}, cache: filepath.Join(cache, "SpireAdvisorInstaller", "v0.4.0-beta.1"), output: filepath.Join(home, "Downloads"), last: time.Now()}
 	l, e := net.Listen("tcp4", "127.0.0.1:0")
 	if e != nil {
 		return

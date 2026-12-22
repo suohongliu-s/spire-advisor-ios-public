@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 )
 
@@ -56,5 +57,33 @@ func TestReleaseAssembly(t *testing.T) {
 	}
 	if !valid(filepath.Join(output, mod.Name), mod) {
 		t.Fatal("wrong mod")
+	}
+}
+
+func TestRetryTruncatedModelRange(t *testing.T) {
+	data := make([]byte, (13<<20)+71)
+	for i := range data {
+		data[i] = byte(i % 251)
+	}
+	var first atomic.Bool
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var start, end int
+		if _, err := fmt.Sscanf(r.Header.Get("Range"), "bytes=%d-%d", &start, &end); err != nil || start < 0 || start > end || end >= len(data) {
+			http.Error(w, "unexpected range", http.StatusRequestedRangeNotSatisfiable)
+			return
+		}
+		w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end, len(data)))
+		w.WriteHeader(http.StatusPartialContent)
+		if start == 0 && first.CompareAndSwap(false, true) {
+			w.Write(data[:128])
+			return
+		}
+		w.Write(data[start : end+1])
+	}))
+	defer s.Close()
+	item := asset{"local-model.zip", s.URL, fmt.Sprintf("%x", sha256.Sum256(data)), int64(len(data))}
+	path, err := fetch(context.Background(), t.TempDir(), item, func(int64) {})
+	if err != nil || !first.Load() || !valid(path, item) {
+		t.Fatalf("range retry failed: %v", err)
 	}
 }

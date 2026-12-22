@@ -19,24 +19,24 @@ import (
 	"time"
 )
 
-const release = "https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.3.0-beta.1/"
-const weightsName = "STS2-v0.114.0-A10-six-roles-19M-EMA-v2.1.zip"
+const release = "https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.4.0-beta.1/"
+const weightsName = "STS2-v0.114.0-A10-six-roles-1207ctrl-20261203.zip"
 
 type asset struct {
 	Name, URL, SHA string
 	Size           int64
 }
 
-var weights = asset{weightsName, "https://github.com/YuuLuo/spirenet/releases/download/v2.1/" + weightsName, "6cc8aed62173f945b78f9c3edbccd32542c607a271fb25b4e1246aa8e7bb016d", 429296040}
-var kit = asset{"SpireAdvisor-iOS-Installer.zip", release + "SpireAdvisor-iOS-Installer.zip", "371a4a4834b42c34be6f2ad2237225b003021a30e47d7b6dd9ff5b978a2f112b", 8182643}
-var mod = asset{"SpireAdvisor-Mod.zip", release + "SpireAdvisor-Mod.zip", "c79a533084c7225bea19ea6db9e7df420085102781f9aea29a6308b9101a30c8", 317920}
+var weights = asset{weightsName, "https://github.com/YuuLuo/spirenet/releases/download/v2.2/" + weightsName, "a5f36ab0b73f6b02a9754b745e9c8d50197354b63fb6204ec21d03bf01446158", 520072036}
+var kit = asset{"SpireAdvisor-iOS-Installer.zip", release + "SpireAdvisor-iOS-Installer.zip", "cf0bd40ba6a541080a04c2b510718d8945590b88ac383842ba9570d3b2489408", 8236778}
+var mod = asset{"SpireAdvisor-Mod.zip", release + "SpireAdvisor-Mod.zip", "b4b35417e12f8917e1921435cecb269a8108cf95ec399adddb211128363c5d66", 315460}
 
-// Companion inputs pinned by the v0.3.0-beta.1 kit. Use the raw commit URL for
+// Companion inputs pinned by the v0.4.0-beta.1 kit. Use the raw commit URL for
 // localization so public installs do not consume the GitHub REST API quota.
 var kitInputs = []asset{
 	{"fair-localization-eng.json", "https://raw.githubusercontent.com/YuuLuo/spire-advisor/e4e55d5c72b6e3ef425ffd2249d6d971ad799e6a/vocab/fair-localization-eng.json", "06200e3a94994feae0fcf635876dd9eefe3e27168b183b176626769147d685a8", 651550},
-	{"SpireAdvisor-encoder.zip", "https://codeload.github.com/YuuLuo/spire-advisor/zip/3c6c5f5646283cf95073fc73f9b2ef6da147a993", "9b6412df6b6b685f3d335b285cdc8b0c18e7e3e25300be7a201039af529f06f1", 2033298},
-	{"STS2Mobile-1.5.0.ipa", "https://github.com/MikeMikerson/sts2-ios-launcher-public/releases/download/v1.5.0/STS2Mobile-1.5.0.ipa", "2825a9fd564d39c670d7f313ca98a37ead46df3144dfb3f9e464cee221ca0496", 130571364},
+	{"SpireAdvisor-encoder.zip", "https://codeload.github.com/YuuLuo/spire-advisor/zip/e4e55d5c72b6e3ef425ffd2249d6d971ad799e6a", "d2959538343288acac13c45e8a57f52afcf076bacfa041786ae47a7ed397a43f", 3645014},
+	{"STS2Mobile-1.6.0.ipa", "https://github.com/MikeMikerson/sts2-ios-launcher-public/releases/download/v1.6.0/STS2Mobile-1.6.0.ipa", "a6c4f093e88d38f170f6f4849e534812f3545dda3efafac1d659e99534dd6ad8", 130717452},
 	{"Python-3.13-iOS-support.b18.tar.gz", "https://github.com/beeware/Python-Apple-support/releases/download/3.13-b18/Python-3.13-iOS-support.b18.tar.gz", "d06acf2a9c7964a8689566353a0e707402eff822037de5e29ba0e16040f7047d", 34524958},
 	{"numpy-2.5.2.post1-cp313-cp313-ios_17_0_arm64_iphoneos.whl", "https://api.anaconda.org/download/beeware/numpy/2.5.2.post1/numpy-2.5.2.post1-cp313-cp313-ios_17_0_arm64_iphoneos.whl", "9fd06cac5ce4ba16decd52c189b5046cb727a36a9a1e50dbd3cc38c512cac1a3", 5560871},
 }
@@ -79,7 +79,7 @@ func resolveRelease(ctx context.Context, a asset) (string, error) {
 		return "", e
 	}
 	req.Header.Set("Accept", "application/octet-stream")
-	req.Header.Set("User-Agent", "SpireAdvisor-Installer/1.0")
+	req.Header.Set("User-Agent", "SpireAdvisor-Installer/1.2")
 	r, e := c.Do(req)
 	if e != nil {
 		return "", e
@@ -111,7 +111,7 @@ func fetchPart(ctx context.Context, file *os.File, a asset, start, end int64, pa
 	if partial {
 		req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", start, end))
 	}
-	req.Header.Set("User-Agent", "SpireAdvisor-Installer/1.0")
+	req.Header.Set("User-Agent", "SpireAdvisor-Installer/1.2")
 	r, e := client.Do(req)
 	if e != nil {
 		var ue *url.Error
@@ -161,7 +161,7 @@ func fetch(ctx context.Context, cache string, a asset, progress func(int64)) (st
 	}
 	defer os.Remove(file.Name())
 	defer file.Close()
-	const chunk = int64(8 << 20)
+	const chunk = int64(2 << 20)
 	for attempt := 0; attempt < 3; attempt++ {
 		if e = ctx.Err(); e != nil {
 			return "", e
@@ -183,7 +183,7 @@ func fetch(ctx context.Context, cache string, a asset, progress func(int64)) (st
 					for start := range tasks {
 						end := min(start+chunk, a.Size) - 1
 						var err error
-						for retry := 0; retry < 3 && jobCtx.Err() == nil; retry++ {
+						for retry := 0; retry < 6 && jobCtx.Err() == nil; retry++ {
 							err = fetchPart(jobCtx, file, a, start, end, true)
 							if err == nil {
 								break
@@ -338,7 +338,7 @@ func assemble(cache, outputRoot string, tell report) (string, error) {
 	if e = os.WriteFile(filepath.Join(staging, mod.Name), data, 0600); e != nil {
 		return "", e
 	}
-	dest := filepath.Join(outputRoot, "SpireAdvisor-v0.3.0-beta.1-"+strings.TrimPrefix(filepath.Base(staging), ".spire-"))
+	dest := filepath.Join(outputRoot, "SpireAdvisor-v0.4.0-beta.1-"+strings.TrimPrefix(filepath.Base(staging), ".spire-"))
 	if e = os.Rename(staging, dest); e != nil {
 		return "", e
 	}

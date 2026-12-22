@@ -17,7 +17,7 @@ import zipfile
 import local_models
 
 APP = "Payload/FullGame.app/"
-LAUNCHER = "STS2Mobile-1.5.0.ipa"
+LAUNCHER = "STS2Mobile-1.6.0.ipa"
 PYTHON = "Python-3.13-iOS-support.b18.tar.gz"
 NUMPY = "numpy-2.5.2.post1-cp313-cp313-ios_17_0_arm64_iphoneos.whl"
 BASELINE = "fair-localization-eng.json"
@@ -25,9 +25,9 @@ INPUTS = {
     BASELINE: ("https://raw.githubusercontent.com/YuuLuo/spire-advisor/e4e55d5c72b6e3ef425ffd2249d6d971ad799e6a/vocab/" + BASELINE,
                "06200e3a94994feae0fcf635876dd9eefe3e27168b183b176626769147d685a8"),
     "SpireAdvisor-encoder.zip": ("https://codeload.github.com/YuuLuo/spire-advisor/zip/" + local_models.ENCODER_REV,
-                               "9b6412df6b6b685f3d335b285cdc8b0c18e7e3e25300be7a201039af529f06f1"),
-    LAUNCHER: ("https://github.com/MikeMikerson/sts2-ios-launcher-public/releases/download/v1.5.0/" + LAUNCHER,
-               "2825a9fd564d39c670d7f313ca98a37ead46df3144dfb3f9e464cee221ca0496"),
+                               "d2959538343288acac13c45e8a57f52afcf076bacfa041786ae47a7ed397a43f"),
+    LAUNCHER: ("https://github.com/MikeMikerson/sts2-ios-launcher-public/releases/download/v1.6.0/" + LAUNCHER,
+               "a6c4f093e88d38f170f6f4849e534812f3545dda3efafac1d659e99534dd6ad8"),
     PYTHON: ("https://github.com/beeware/Python-Apple-support/releases/download/3.13-b18/" + PYTHON,
              "d06acf2a9c7964a8689566353a0e707402eff822037de5e29ba0e16040f7047d"),
     NUMPY: ("https://api.anaconda.org/download/beeware/numpy/2.5.2.post1/" + NUMPY,
@@ -80,7 +80,7 @@ def assemble(kit_path, output, inputs=None, weights=None):
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp, ExitStack() as stack:
         temp = Path(tmp)
         kit = stack.enter_context(zipfile.ZipFile(kit_path))
-        specs = json.loads(kit.read("weights-v2.1.json"))
+        specs = json.loads(kit.read("weights-v2.2.json"))
         location = weights if weights is not None else kit_path.resolve().parent / local_models.BUNDLE_NAME
         checkpoints = local_models.read_checkpoints(location, specs, temp, digest)
         encoder = get_input("SpireAdvisor-encoder.zip", inputs, temp)

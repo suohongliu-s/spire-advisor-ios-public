@@ -8,9 +8,9 @@ import sys
 import venv
 import zipfile
 
-SOURCE_URL = "https://github.com/YuuLuo/spirenet/releases/tag/v2.1"
-BUNDLE_NAME = "STS2-v0.114.0-A10-six-roles-19M-EMA-v2.1.zip"
-ENCODER_REV = "3c6c5f5646283cf95073fc73f9b2ef6da147a993"
+SOURCE_URL = "https://github.com/YuuLuo/spirenet/releases/tag/v2.2"
+BUNDLE_NAME = "STS2-v0.114.0-A10-six-roles-1207ctrl-20261203.zip"
+ENCODER_REV = "e4e55d5c72b6e3ef425ffd2249d6d971ad799e6a"
 REQUIREMENTS = {"torch": "2.9.1", "numpy": "2.3.5", "onnx": "1.23.2", "onnxruntime": "1.32.0", "zstandard": "0.25.0"}
 
 
@@ -49,7 +49,7 @@ def read_checkpoints(location, specs, temp, digest):
     for spec in specs.values():
         checkpoint = root / spec["filename"]
         if not checkpoint.is_file() or digest(checkpoint) != spec["sha256"]:
-            raise ValueError(f"Incorrect or missing {checkpoint.name}. Get the v2.1 weights from {SOURCE_URL}")
+            raise ValueError(f"Incorrect or missing {checkpoint.name}. Get the v2.2 weights from {SOURCE_URL}")
     return root
 
 

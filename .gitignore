@@ -19,6 +19,10 @@
 !/tools/prepare_frame_encoder.py
 !/mobile/
 !/mobile/AdvisorBridge.mm
+!/mobile/TouchOverlay.mm
+!/mobile/TouchSettings.mm
+!/mobile/TouchHud.cs
+!/mobile/SettingsBindings.cs
 !/mobile/AdvisorClient.cs
 !/mobile/StartupPropertyCache.cs
 !/mobile/advisor_runtime.py
@@ -29,7 +33,7 @@
 !/tools/build_mod.py
 !/tools/build_models.py
 !/tools/export_role.py
-!/tools/weights-v2.1.json
+!/tools/weights-v2.2.json
 !/tools/PublicRefs/
 !/tools/PublicRefs/PublicRefs.csproj
 !/tools/PublicRefs/Program.cs

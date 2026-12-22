@@ -46,9 +46,12 @@ def mobile_kernels(path):
     types = {v.name: v.type.tensor_type.elem_type for v in [*graph.input, *graph.value_info, *graph.output]}
     nodes = []
     for node in model.graph.node:
-        if node.op_type == "Where" and types.get(node.output[0]) in (T.INT16,T.BOOL,T.UINT8,T.INT8):
+        # ORT can lower the Fool's int16 Clip to an unsupported narrow Where.
+        if node.op_type in ("Where", "Clip") and types.get(node.output[0]) in (T.INT16,T.BOOL,T.UINT8,T.INT8):
             original = node.output[0]
-            for i in (1,2):
+            for i in range(int(node.op_type == "Where"), len(node.input)):
+                if not node.input[i]:
+                    continue
                 name = original + "_arm" + str(i)
                 nodes.append(helper.make_node("Cast",[node.input[i]],[name],to=T.INT32))
                 node.input[i] = name
@@ -88,6 +91,24 @@ with torch.inference_mode():
         return convert
     for op in ("__and__", "__or__", "__rand__", "__ror__"):
         setattr(torch.Tensor, op, bool_binary(getattr(torch.Tensor, op)))
+    # The crystal grid uses unit-stride sliding windows after padding. The legacy
+    # exporter loses the padded dimensions, so express unfold with standard slices.
+    def sliding_window(x, dimension, size, step):
+        if step != 1:
+            raise ValueError("Expected unit-stride crystal windows")
+        length = x.size(dimension) - size + 1
+        return torch.stack([x.narrow(dimension, i, length) for i in range(size)], dim=-1)
+    torch.Tensor.unfold = sliding_window
+    # Explicitly broadcast the map multiplier over the six route columns.
+    # Implicit slice assignment would freeze the traced token count (20).
+    original_setitem = torch.Tensor.__setitem__
+    def assign(x, key, value):
+        if (isinstance(key, tuple) and len(key) == 2 and all(isinstance(k, slice) for k in key)
+                and key == (slice(None), slice(0, 6)) and isinstance(value, torch.Tensor)
+                and value.dim() == 2 and value.size(1) == 1):
+            value = torch.cat([value] * 6, dim=1)
+        return original_setitem(x, key, value)
+    torch.Tensor.__setitem__ = assign
     original_scatter = torch.Tensor.scatter_
     def scatter_tensor(self, dim, index, src, *extra, **kw):
         if isinstance(src, (bool, int, float)):
@@ -95,6 +116,28 @@ with torch.inference_mode():
         return original_scatter(self, dim, index, src, *extra, **kw)
     torch.Tensor.scatter_ = scatter_tensor
     torch.onnx.register_custom_op_symbolic('aten::index_add',scatter_add,18)
+    # Calc5 joins the two packed 15-bit potion fields with an integer OR.
+    def bitwise_or(g, lhs, rhs):
+        from torch.onnx import symbolic_helper as sh
+        return g.op("Or" if sh._is_bool(lhs) else "BitwiseOr", lhs, rhs)
+    for op in ("aten::__or_", "aten::__or__", "aten::bitwise_or"):
+        torch.onnx.register_custom_op_symbolic(op, bitwise_or, 18)
+    # The Fool uses an integer complement to find missing melody bits.
+    def bitwise_not(g, value):
+        from torch.onnx import symbolic_helper as sh
+        return g.op("Not" if sh._is_bool(value) else "BitwiseNot", value)
+    torch.onnx.register_custom_op_symbolic("aten::bitwise_not", bitwise_not, 18)
+    # These reductions always have a batch or row dimension. Avoid the legacy
+    # scalar fallback, whose If branches advertise incompatible tensor ranks.
+    def reduce_rows(g, tensor, dim, index, src, reduce, include_self):
+        from torch.onnx import symbolic_helper as sh
+        mode = sh._parse_arg(reduce, "s")
+        rank = sh._get_tensor_rank(tensor)
+        if rank == 0 or not sh._parse_arg(include_self, "b") or mode not in ("amin", "amax", "sum"):
+            raise ValueError("Unsupported row reduction")
+        return g.op("ScatterElements", tensor, index, src, axis_i=sh._parse_arg(dim, "i"),
+                    reduction_s={"amin": "min", "amax": "max", "sum": "add"}[mode])
+    torch.onnx.register_custom_op_symbolic("aten::scatter_reduce", reduce_rows, 18)
     dims={'types':{0:'rows'},'dest':{0:'rows'},'raw':{0:'rows'},'rel':{0:'rows'},'edges':{0:'edges'},'act_mask':{1:'actions'},'tok_mask':{1:'tokens'},'kid_mask':{0:'kids'},'var_mask':{0:'vars'},'logits':{1:'actions'}}
     torch.onnx.export(export,tuple(cases[0].values()),str(args.target),input_names=names,output_names=['logits','pwin_logit','value'],dynamic_axes=dims,opset_version=18,dynamo=False)
     mobile_kernels(args.target)
