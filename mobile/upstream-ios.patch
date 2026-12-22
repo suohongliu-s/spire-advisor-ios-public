@@ -32,7 +32,7 @@
              try
              {
                  Config = Config.Load(configPath);
-@@ -68,14 +67,10 @@
+@@ -68,21 +67,26 @@
                  Log.Warn($"config load failed ({configPath}), using defaults: {ce.Message}");
                  Config = new Config();
              }
@@ -45,11 +45,34 @@
 -            Server.Start();
 -
              Harmony h = new Harmony("yuuluo.spireadvisor");
-+            TryInstallPatch("StartupPropertyCache", () => StartupPropertyCache.Install(h));
-             TryInstallPatch("SelectionCapture", () => SelectionCapture.Install(h));
-             TryInstallPatch("IntentTracker", () => IntentTracker.Install(h));
-             TryInstallPatch("PreviewCloneGuard", () => PreviewCloneGuard.Install(h));
-@@ -102,11 +97,6 @@
+-            TryInstallPatch("SelectionCapture", () => SelectionCapture.Install(h));
+-            TryInstallPatch("IntentTracker", () => IntentTracker.Install(h));
+-            TryInstallPatch("PreviewCloneGuard", () => PreviewCloneGuard.Install(h));
+-            TryInstallPatch("AsyncActivityTracker", () => AsyncActivityTracker.Install(h));
+-            TryInstallPatch("DrawKnowledgeTracker", () => DrawKnowledgeTracker.Install(h));
+-            TryInstallPatch("InputLog", () => InputLog.Install(h));
+-            TryInstallPatch("BackgroundGuard", () => BackgroundGuard.Install(h));
++            // STS2 Mobile exposes an optional batch around Harmony installations.
++            // Commit all hooks before the next mod initializer can run.
++            var batch = typeof(Harmony).Assembly.GetType("HarmonyLib.HostDetour")?
++                .GetField("Batch")?.GetValue(null) as Action<bool>;
++            batch?.Invoke(true);
++            try
++            {
++                TryInstallPatch("StartupPropertyCache", () => StartupPropertyCache.Install(h));
++                TryInstallPatch("SelectionCapture", () => SelectionCapture.Install(h));
++                TryInstallPatch("IntentTracker", () => IntentTracker.Install(h));
++                TryInstallPatch("PreviewCloneGuard", () => PreviewCloneGuard.Install(h));
++                TryInstallPatch("AsyncActivityTracker", () => AsyncActivityTracker.Install(h));
++                TryInstallPatch("DrawKnowledgeTracker", () => DrawKnowledgeTracker.Install(h));
++                TryInstallPatch("InputLog", () => InputLog.Install(h));
++                TryInstallPatch("BackgroundGuard", () => BackgroundGuard.Install(h));
++            }
++            finally { batch?.Invoke(false); }
+             string drawStatus = DrawKnowledgeTracker.IsFullyInstalled
+                 ? $"{DrawKnowledgeTracker.PatchCount} draw knowledge"
+                 : $"0/{DrawKnowledgeTracker.ExpectedPatchCount} draw knowledge (DISABLED - KnownDrawPositions masked off)";
+@@ -102,11 +106,6 @@
              Loop?.Dispose();
          }
          catch { }
@@ -61,7 +84,7 @@
      }
 
      private static void TryInstallPatch(string name, Action install)
-@@ -154,13 +144,13 @@
+@@ -154,13 +153,13 @@
              await game.GameStartupComplete;
              string version = ReleaseInfoManager.Instance?.ReleaseInfo?.Version ?? "unknown";
              Labels.Detect(Config.Language);
@@ -111,6 +134,24 @@
          if (!DrawKnowledgeTracker.IsFullyInstalled)
          {
              Encoder.Options.KnownDrawPositions = false;
+--- a/mod/src/Config.cs
++++ b/mod/src/Config.cs
+@@ -111,6 +111,7 @@
+     [JsonPropertyName("start_visible")] public bool StartVisible { get; set; } = true;
+     [JsonPropertyName("start_detailed")] public bool StartDetailed { get; set; } = false;
+     [JsonPropertyName("hud_collapsed")] public bool HudCollapsed { get; set; } = false;
++    [JsonPropertyName("ios_skip_intro")] public bool SkipIntroOnStartup { get; set; } = true;
+     [JsonPropertyName("show_topbar_winrate")] public bool ShowTopbarWinrate { get; set; } = true;
+
+     private static readonly JsonSerializerOptions Json = new JsonSerializerOptions { WriteIndented = true };
+@@ -281,6 +282,7 @@
+         HighlightEnabled = d.HighlightEnabled;
+         HighlightTopK = d.HighlightTopK;
+         AssistClickEnabled = d.AssistClickEnabled;
++        SkipIntroOnStartup = d.SkipIntroOnStartup;
+         ShowTopbarWinrate = d.ShowTopbarWinrate;
+         AutoplayAutoRestart = d.AutoplayAutoRestart;
+         AutoplayGameMode = d.AutoplayGameMode;
 --- a/mod/src/Ui/SettingsPanel.cs
 +++ b/mod/src/Ui/SettingsPanel.cs
 @@ -4,29 +4,8 @@
@@ -207,7 +248,17 @@
          _onEscPressed = () =>
          {
              if (Visible)
-@@ -173,10 +130,6 @@
+@@ -161,7 +118,8 @@
+         box.SetCornerRadiusAll((int)(12 * _scale));
+         box.SetContentMarginAll(14 * _scale);
+         _panel.AddThemeStyleboxOverride("panel", box);
+-        _layer.AddChild(_panel);
++        // UIKit owns layout. Keep the desktop controls off-tree for their
++        // callbacks, with only the Escape handler's CanvasLayer in the game.
+
+         VBoxContainer root = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+         root.AddThemeConstantOverride("separation", (int)(8 * _scale));
+@@ -173,10 +131,6 @@
          root.AddChild(head);
 
          MakeLabel(head, zh ? $"⚙ SpireAdvisor v{Entry.Version} · 设置" : $"⚙ SpireAdvisor v{Entry.Version} · Settings", 17, accent, bold: true);
@@ -218,7 +269,7 @@
          Control headSpacer = new Control { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill, MouseFilter = Control.MouseFilterEnum.Ignore };
          head.AddChild(headSpacer);
          MakeLabel(head, $"{cfg.SettingsKey} / Esc", 12, accentDim);
-@@ -195,6 +148,8 @@
+@@ -195,6 +149,8 @@
          Label presetTitle = MakeLabel(presetRow, zh ? "节奏预设:" : "Presets:", 13, accent, bold: true);
          presetTitle.CustomMinimumSize = new Vector2(68 * _scale, 0);
 
@@ -227,7 +278,7 @@
          AddPresetButton(presetRow, zh ? "极速" : "Fast",
              combat: 280, endTurn: 350, cardSel: 450, map: 900, macro: 700, shopOpen: 600, autoProc: 250, gameOver: 2500, menuStart: 1500);
          AddPresetButton(presetRow, zh ? "标准 (默认)" : "Standard",
-@@ -224,6 +179,7 @@
+@@ -224,6 +180,7 @@
          _scroll.AddChild(body);
 
          // ---- Section 0: Interface & Display (Language, Scale, TopN, TopP, Extra Rows) ----
@@ -235,7 +286,7 @@
          AddSectionHeader(body, zh ? "界面与显示" : "Interface & Display");
 
          HFlowContainer langRow = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-@@ -233,6 +189,7 @@
+@@ -233,6 +190,7 @@
 
          Label langTitle = MakeLabel(langRow, zh ? "界面语言:" : "Language:", 12, Hud.Muted);
          langTitle.CustomMinimumSize = new Vector2(72 * _scale, 0);
@@ -243,7 +294,7 @@
          AddChoicePill(langRow, zh ? "跟随游戏" : "Follow Game",
              () => Config.NormalizeLanguage(_cfg.Language) == "auto",
              () => ApplyLanguage("auto"));
-@@ -243,7 +200,7 @@
+@@ -243,7 +201,7 @@
              () => Config.NormalizeLanguage(_cfg.Language) == "en",
              () => ApplyLanguage("en"));
 
@@ -252,7 +303,7 @@
 
          HFlowContainer dispRow = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
          dispRow.AddThemeConstantOverride("h_separation", (int)(8 * _scale));
-@@ -264,6 +221,7 @@
+@@ -264,6 +222,7 @@
          topPLabel.TooltipText = zh
              ? "仅展示累计概率达到该阈值的动作（始终保留第 1 推荐）"
              : "Hide low-probability tail actions past this cumulative cutoff (always keeps #1)";
@@ -260,7 +311,7 @@
          AddChoicePill(dispRow, zh ? "不限" : "Off", () => _cfg.TopP >= 0.999f, () => SetTopP(1.0f));
          AddChoicePill(dispRow, "99%", () => Math.Abs(_cfg.TopP - 0.99f) < 0.005f, () => SetTopP(0.99f));
          AddChoicePill(dispRow, "95%", () => Math.Abs(_cfg.TopP - 0.95f) < 0.005f, () => SetTopP(0.95f));
-@@ -274,44 +232,10 @@
+@@ -274,44 +233,10 @@
              v => { _cfg.ShowCombatExtraRows = v; NotifyChanged(immediateSave: true); },
              expand: false);
 
@@ -307,7 +358,15 @@
          AddSectionHeader(body, zh ? "功能开关" : "Feature Toggles");
          HFlowContainer toggleFlow = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
          toggleFlow.AddThemeConstantOverride("h_separation", (int)(8 * _scale));
-@@ -347,33 +271,6 @@
+@@ -343,37 +268,14 @@
+             v => { _cfg.BackgroundKeepAlive = v; NotifyChanged(immediateSave: true); },
+             expand: false);
+
++        AddTogglePill(toggleFlow, zh ? "启动时跳过片头" : "Skip intro at startup",
++            () => _cfg.SkipIntroOnStartup,
++            v => { _cfg.SkipIntroOnStartup = v; NotifyChanged(immediateSave: true); },
++            expand: false);
+         AddTogglePill(toggleFlow, zh ? "顶栏实时胜率" : "Top-Bar Win Rate",
              () => _cfg.ShowTopbarWinrate,
              v => { _cfg.ShowTopbarWinrate = v; NotifyChanged(immediateSave: true); },
              expand: false);
@@ -341,7 +400,7 @@
 
          // Auto-restart target mode, character & ascension (default: follow last played run)
          HFlowContainer restartFlow = new HFlowContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-@@ -444,6 +341,7 @@
+@@ -444,6 +346,7 @@
              compact: true);
 
          // ---- Section 3: Custom Speed Presets (TODO #2) ----
@@ -349,7 +408,7 @@
          AddSectionHeader(body, zh ? "自定义速度模板（保存全部 12 项时长）" : "Custom Speed Presets (All 12 Timers)");
 
          HBoxContainer savePresetRow = new HBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
-@@ -483,9 +381,11 @@
+@@ -483,9 +386,11 @@
 
          _customPresetsEmptyLabel = MakeLabel(body, zh ? "暂无自定义模板：调好下方时长后输入名称即可一键保存与切换" : "No custom presets yet: tune timers below, enter a name, and click Save Preset", 12, Hud.Muted);
          _customPresetsEmptyLabel.AutowrapMode = TextServer.AutowrapMode.WordSmart;
@@ -361,7 +420,7 @@
          AddSectionHeader(body, zh ? "战斗与操作时长（毫秒 / 秒）" : "Combat & Action Delays (ms / s)");
 
          AddTimerRow(body,
-@@ -576,6 +476,8 @@
+@@ -576,6 +481,8 @@
 
          Button resetBtn = MakeButton(foot, zh ? "恢复默认" : "Reset Defaults", 13, new Color(Hud.Bad, 0.14f), new Color(Hud.Bad, 0.55f), Hud.Cream);
          resetBtn.TooltipText = zh ? "恢复默认数值与界面选项（不会删除已保存的自定义速度模板）" : "Restore default values & display options (keeps saved custom speed presets)";
@@ -370,7 +429,15 @@
          resetBtn.Pressed += ResetDefaults;
 
          Button closeBtn = MakeButton(foot, zh ? "关闭" : "Close", 13, new Color(accent, 0.18f), new Color(accent, 0.80f), accent);
-@@ -604,10 +506,11 @@
+@@ -596,6 +503,7 @@
+     {
+         FlushSaveNow();
+         UnbindEscAll();
++        if (GodotObject.IsInstanceValid(_panel)) _panel.Free();
+         if (GodotObject.IsInstanceValid(_layer))
+         {
+             _layer.GetParent()?.RemoveChild(_layer);
+@@ -604,10 +512,11 @@
      }
 
      private static string DefaultStatusText() =>
@@ -383,7 +450,7 @@
          _statusLabel.Text = text;
          _statusLabel.AddThemeColorOverride("font_color", color);
          _savedToastUntilMs = (_lastTickMs > 0 ? _lastTickMs : Time.GetTicksMsec()) + durationMs;
-@@ -716,189 +619,18 @@
+@@ -716,191 +625,20 @@
      public void Show()
      {
          RefreshFromConfig();
@@ -575,9 +642,12 @@
 -        _layer.Visible = false;
 +        formVisible = false;
          _dragging = false;
-         if (_panel.HasFocus())
+-        if (_panel.HasFocus())
++        if (_panel.IsInsideTree() && _panel.HasFocus())
          {
-@@ -979,6 +711,7 @@
+             _panel.ReleaseFocus();
+         }
+@@ -979,6 +717,7 @@
 
      public void RefreshFromConfig()
      {
@@ -585,7 +655,7 @@
          _suppressCallbacks = true;
          try
          {
-@@ -996,6 +729,7 @@
+@@ -996,6 +735,7 @@
      public void Tick(double nowMs)
      {
          _lastTickMs = nowMs;
@@ -593,7 +663,7 @@
          if ((_escReleasedBound || _escBlocking) && !Visible && _escReleaseCleanupAtMs > 0
              && (nowMs >= _escReleaseCleanupAtMs || (nowMs >= _escReleaseMinCleanupMs && !Input.IsKeyPressed(Key.Escape))))
          {
-@@ -1008,12 +742,13 @@
+@@ -1008,12 +748,13 @@
          if (_savedToastUntilMs > 0 && nowMs >= _savedToastUntilMs)
          {
              _savedToastUntilMs = 0;
@@ -608,7 +678,7 @@
      {
          Vector2 vp = _panel.GetViewportRect().Size;
          if (vp.X <= 0 || vp.Y <= 0)
-@@ -1039,13 +774,14 @@
+@@ -1039,13 +780,14 @@
          {
              Vector2 p = _panel.Position;
              p.X = Math.Clamp(p.X, 0, Math.Max(0, vp.X - size.X));
@@ -624,7 +694,7 @@
          Color accent = Hud.ThemeAccent;
          Color accentDim = Hud.ThemeAccentDim;
          Button b = MakeButton(parent, label, 12, new Color(1f, 1f, 1f, 0.05f), new Color(accentDim, 0.45f), Hud.Cream);
-@@ -1151,6 +887,9 @@
+@@ -1151,6 +893,9 @@
                  CommitScale((int)Math.Round(slider.Value));
              }
          };
@@ -634,7 +704,7 @@
          minus.Pressed += () => CommitScale((int)Math.Round(_cfg.HudScale * 100f) - 5);
          plus.Pressed += () => CommitScale((int)Math.Round(_cfg.HudScale * 100f) + 5);
 
-@@ -1172,6 +911,7 @@
+@@ -1172,6 +917,7 @@
      {
          Color accent = Hud.ThemeAccent;
          Button b = MakeButton(parent, label, 12, new Color(accent, 0.10f), new Color(accent, 0.45f), Hud.Cream);
@@ -642,7 +712,7 @@
          b.Pressed += () =>
          {
              _cfg.AutoplayDelayCombatCardMs = combat;
-@@ -1191,6 +931,8 @@
+@@ -1191,6 +937,8 @@
 
      private void AddTogglePill(Control parent, string label, Func<bool> getter, Action<bool> setter, bool expand = true)
      {
@@ -651,7 +721,7 @@
          Color accent = Hud.ThemeAccent;
          Color accentDim = Hud.ThemeAccentDim;
          Button b = MakeButton(parent, label, 12, new Color(1f, 1f, 1f, 0.06f), new Color(accent, 0.35f), Hud.Cream);
-@@ -1234,6 +976,9 @@
+@@ -1234,6 +982,9 @@
          Func<int, string> formatIndex,
          bool compact = false)
      {
@@ -661,7 +731,7 @@
          Color accent = Hud.ThemeAccent;
          Color accentDim = Hud.ThemeAccentDim;
          HBoxContainer wrap = new HBoxContainer
-@@ -1380,6 +1125,9 @@
+@@ -1380,6 +1131,9 @@
                  FlushSaveNow();
              }
          };
@@ -671,7 +741,7 @@
          minus.Pressed += () => Apply(getter() - stepMs, immediateSave: true);
          plus.Pressed += () => Apply(getter() + stepMs, immediateSave: true);
 
-@@ -1412,7 +1160,6 @@
+@@ -1412,7 +1166,6 @@
          _cfg.ResetSettingsToDefaults();
          RefreshFromConfig();
          NotifyChanged(immediateSave: true);
@@ -679,7 +749,7 @@
          bool needRebuild = Math.Abs(oldScale - _cfg.HudScale) >= 0.005f
              || !string.Equals(oldLang, Config.NormalizeLanguage(_cfg.Language), StringComparison.OrdinalIgnoreCase);
          if (needRebuild)
-@@ -1428,6 +1175,7 @@
+@@ -1428,6 +1181,7 @@
 
      private void NotifyChanged(bool immediateSave)
      {
@@ -687,7 +757,7 @@
          Changed?.Invoke();
          if (immediateSave)
          {
-@@ -1464,6 +1212,7 @@
+@@ -1464,6 +1218,7 @@
 
      private void AddSectionHeader(Control parent, string text)
      {
@@ -705,7 +775,7 @@
      private Hud _hud = null!;
      private readonly TopBarWinRate _topBarWinRate;
      private SettingsPanel _settings = null!;
-@@ -38,20 +37,8 @@
+@@ -38,20 +37,7 @@
      private readonly Key _highlightKey, _toggleKey, _detailKey, _assistKey, _autoplayKey, _settingsKey;
      private bool _highlightDown, _toggleDown, _detailDown, _assistDown, _autoplayDown, _settingsDown;
      private int _seenConnectGen = -1;
@@ -723,11 +793,10 @@
 -    private long _controlSerial;
 -    private long _pendingSelectSerial;
 -    private bool _modelSwitching;
-+    private Vector2 _viewportSize;
      private bool _autoPlayMismatchPaused;
      private int _rfMismatchStreak;
      private int _lastMismatchRf;
-@@ -120,22 +107,16 @@
+@@ -120,22 +106,16 @@
 
      public void RequestImmediateScan() => _nextScan = 0;
 
@@ -752,7 +821,7 @@
          _highlightKey = ParseKeyOrDefault(cfg.HighlightKey, Key.F6);
          _detailKey = ParseKeyOrDefault(cfg.DetailKey, Key.F7);
          _toggleKey = ParseKeyOrDefault(cfg.ToggleKey, Key.F8);
-@@ -153,9 +134,9 @@
+@@ -153,9 +133,9 @@
          };
          BuildUi(
              hudPos: new Vector2(cfg.HudX, cfg.HudY),
@@ -764,7 +833,7 @@
              settingsPos: null,
              reopenSettings: false);
      }
-@@ -168,8 +149,7 @@
+@@ -168,8 +148,7 @@
          Vector2? settingsPos,
          bool reopenSettings)
      {
@@ -774,7 +843,7 @@
          _marks = new Highlighter(_root, _cfg.HudScale) { Enabled = _cfg.HighlightEnabled };
          _settings = new SettingsPanel(
              _root,
-@@ -192,7 +172,6 @@
+@@ -192,7 +171,6 @@
                      ConnectionStatus(null);
                  }
              },
@@ -782,7 +851,7 @@
              initialPosition: settingsPos);
          _settings.Changed = () =>
          {
-@@ -210,22 +189,6 @@
+@@ -210,22 +188,6 @@
              _lastMarked = -1;
              _nextScan = 0;
          };
@@ -805,7 +874,7 @@
          if (reopenSettings)
          {
              _settings.Show();
-@@ -237,8 +200,8 @@
+@@ -237,8 +199,8 @@
          _pendingUiRebuild = false;
          bool wasSettingsOpen = _settings.Visible;
          Vector2 settingsPos = _settings.PanelPosition;
@@ -816,7 +885,7 @@
          bool hudDetailed = _hud.Detailed;
          bool hudCollapsed = _hud.Collapsed;
 
-@@ -246,7 +209,6 @@
+@@ -246,7 +208,6 @@
          Entry.EnsureFontsForCurrentLanguage();
 
          try { _settings.Dispose(); } catch { }
@@ -824,7 +893,7 @@
          try { _marks.Dispose(); } catch { }
 
          BuildUi(hudPos, hudVisible, hudDetailed, hudCollapsed, settingsPos, wasSettingsOpen);
-@@ -291,7 +253,6 @@
+@@ -291,7 +252,6 @@
      public void Dispose()
      {
          try { _settings.Dispose(); } catch { }
@@ -832,21 +901,15 @@
          try { _marks.Dispose(); } catch { }
          try { _topBarWinRate.Dispose(); } catch { }
          try { _client.Dispose(); } catch { }
-@@ -338,7 +299,12 @@
+@@ -338,7 +298,6 @@
              double now = _clock.Elapsed.TotalMilliseconds;
              Keys();
              CheckReconnect();
 -            PollControlReplies();
-+            Vector2 size = _root.GetViewport().GetVisibleRect().Size;
-+            if (size != _viewportSize)
-+            {
-+                _viewportSize = size;
-+                if (_settings.Visible) _settings.FitToViewport();
-+            }
              PollReply();
              if (!_client.Connected && _runPwin.HasValue)
              {
-@@ -373,17 +339,17 @@
+@@ -373,17 +332,17 @@
                  _autoPlayMismatchPaused = mismatchPaused;
                  if (mismatchPaused)
                  {
@@ -867,7 +930,7 @@
              if (didStep)
              {
                  _lastError = "";
-@@ -398,6 +364,10 @@
+@@ -398,6 +357,10 @@
                  Log.Error("advisor loop: " + e);
              }
              _hud.SetStatus((Labels.Chinese ? "内部错误（已记录日志）: " : "internal error (logged): ") + msg);
@@ -878,7 +941,7 @@
          }
      }
 
-@@ -434,25 +404,8 @@
+@@ -434,25 +397,8 @@
          _seenConnectGen = cgen;
          _rfMismatchStreak = 0;
          _lastMismatchRf = 0;
@@ -905,7 +968,7 @@
          bool hadAskDecision = _shownState == ScanState.Ask && (_lastHash != 0 || _step > 0);
          if (hadAskDecision)
          {
-@@ -469,22 +422,8 @@
+@@ -469,22 +415,8 @@
          _shownMapPeek = false;
          _nextScan = 0;
 
@@ -930,7 +993,7 @@
      }
 
      private string CurrentRunCharacterId()
-@@ -502,7 +441,7 @@
+@@ -502,7 +434,7 @@
              }
          }
          catch { }
@@ -939,7 +1002,7 @@
      }
 
      private GameMode CurrentRunGameModeEnum()
-@@ -534,360 +473,17 @@
+@@ -534,360 +466,17 @@
          return gm == GameMode.None ? "" : gm.ToString();
      }
 
@@ -1305,7 +1368,7 @@
      }
 
      private string CurrentProtocolTag()
-@@ -903,28 +499,26 @@
+@@ -903,28 +492,26 @@
          return o.Calc ? "Calc" : "";
      }
 
@@ -1354,7 +1417,7 @@
      }
 
      private void Keys()
-@@ -936,42 +530,33 @@
+@@ -936,42 +523,33 @@
          bool ap = Input.IsKeyPressed(_autoplayKey);
          bool st = Input.IsKeyPressed(_settingsKey);
 
@@ -1416,7 +1479,7 @@
          {
              _settings.Toggle();
          }
-@@ -1034,7 +619,7 @@
+@@ -1034,7 +612,7 @@
          _autoSteps = 0;
          _skipNextStepIncrement = false;
          _serverError = "";
@@ -1425,7 +1488,7 @@
          _rfMismatchStreak = 0;
          _lastMismatchRf = 0;
          InputLog.Events.Clear();
-@@ -1052,7 +637,6 @@
+@@ -1052,7 +630,6 @@
              if (r.State == ScanState.Multiplayer)
              {
                  _hud.SetStatus(Labels.Chinese ? "多人对局：暂不支持" : "multiplayer run: not supported");
@@ -1433,7 +1496,7 @@
              }
              else if (!_client.Connected)
              {
-@@ -1063,7 +647,6 @@
+@@ -1063,7 +640,6 @@
                  UpdateHeaderModel();
                  string readyText = Labels.Chinese ? "本地 AI 已就绪 · 等待对局开始" : "AI server ready · waiting for a run";
                  _hud.SetStatus(!string.IsNullOrEmpty(_autoPlayWarning) ? _autoPlayWarning : readyText);
@@ -1441,7 +1504,7 @@
              }
              _hud.SetContext("");
              _hud.ClearRows();
-@@ -1356,9 +939,6 @@
+@@ -1356,9 +932,6 @@
          {
              return;
          }
@@ -1451,7 +1514,7 @@
          if (reply["reset_flags"] is JsonValue rfv && rfv.TryGetValue(out int rf))
          {
              bool changed = ApplyResetFlags(rf);
-@@ -1432,6 +1012,7 @@
+@@ -1432,6 +1005,7 @@
          _lastMismatchRf = 0;
          _serverError = "";
          _shownSerial = serial;
@@ -1459,7 +1522,7 @@
          _reply = reply;
          if (_shownState == ScanState.Ask && !_shownMapPeek)
          {
-@@ -1445,13 +1026,11 @@
+@@ -1445,13 +1019,11 @@
      {
          if (_client.Connected)
          {
@@ -1473,7 +1536,7 @@
                      : waitingInfer ? (Labels.Chinese ? "⏳ 正在推理 / 切换模型…" : "⏳ Thinking / switching model…")
                      : _autoPlayMismatchPaused ? (Labels.Chinese ? "⏸ 自动爬塔已暂停：角色与模型不匹配（切换匹配模型后自动恢复）" : "⏸ Auto-Play paused: character/model mismatch (resumes once matched)")
                      : !string.IsNullOrEmpty(_autoPlayWarning) ? _autoPlayWarning
-@@ -1461,161 +1040,14 @@
+@@ -1461,161 +1033,14 @@
              return;
          }
 
@@ -1639,7 +1702,7 @@
      }
 
      private void Render()
-@@ -1650,14 +1082,13 @@
+@@ -1650,14 +1075,13 @@
              : kind + _contextLine) + uxNote);
          if (reply == null)
          {
@@ -1656,7 +1719,7 @@
              _hud.SetRows(pending, Array.Empty<HudRow>(), "", waitFooter);
              if (_shownState == ScanState.Auto && !_settings.Visible && _shownAutoIndex >= 0 && _shownAutoIndex < _shownActions.Count)
              {
-@@ -1713,7 +1144,7 @@
+@@ -1713,7 +1137,7 @@
              h.Best = i == 0 && _shownState == ScanState.Ask;
              int first = merged[i].first;
              bool withinTopP = !useTopP || i == 0 || (!h.Banned && cumProb < _cfg.TopP);
@@ -1665,7 +1728,7 @@
              {
                  rows.Add(h);
                  if (!h.Banned)
-@@ -1727,15 +1158,13 @@
+@@ -1727,15 +1151,13 @@
                  extra.Add(h);
              }
          }

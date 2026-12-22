@@ -4,11 +4,13 @@
 
 This port brings YuuLuo’s SpireAdvisor game assistant and SpireNet character models into STS2 Mobile, the launcher developed by Michael Farrelly (MikeMikerson). You can see advice for your current Slay the Spire 2 run directly in the game on iPhone or iPad. [SpireAdvisor](https://github.com/YuuLuo/spire-advisor) · [SpireNet](https://github.com/YuuLuo/spirenet) · [STS2 Mobile](https://github.com/MikeMikerson/sts2-ios-launcher-public) · [Credits and licenses](#credits)
 
-**Choose by game version.** For v0.115.0 (build 27301894), use the [iOS v0.4.0-beta.1 prerelease](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/tag/v0.4.0-beta.1). For v0.114.0 (build 26909018), use [iOS v0.1.1](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/tag/v0.1.1).
+**Choose by game version.** For v0.115.0 (build 27301894), use the [iOS v0.4.0-beta.2 prerelease](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/tag/v0.4.0-beta.2). For v0.114.0 (build 26909018), use [iOS v0.1.1](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/tag/v0.1.1).
 
-**Upgrading from a previous version?** Export your saves first. Use the new assistant to generate an IPA, install it over the existing app with the same signing team and Bundle ID, then import the matching mod ZIP.
+**Already on v0.4.0-beta.1?** [Download the new mod ZIP](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.4.0-beta.2/SpireAdvisor-Mod.zip) on your iPhone or iPad. In **Mods → Import from Files**, select the ZIP, confirm replacement, enable SpireAdvisor and reopen when prompted. Keep your current IPA and signature.
 
-**Install or upgrade for v0.115.0**　[Mac assistant (Apple silicon)](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.4.0-beta.1/SpireAdvisor-Assistant-Mac.zip) · [Windows assistant (x64)](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.4.0-beta.1/SpireAdvisor-Assistant-Windows.zip) · [Previous Mac walkthrough (Mandarin, older UI)](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.2.0-beta.2/SpireAdvisor-Mac-Guide-zh.mp4)
+**Coming from an older version?** Export your saves, generate the IPA with the new assistant and install over the existing app with the same signing team and Bundle ID. Then import the new mod ZIP.
+
+**Install or upgrade for v0.115.0**　[Mac assistant (Apple silicon)](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.4.0-beta.2/SpireAdvisor-Assistant-Mac.zip) · [Windows assistant (x64)](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.4.0-beta.2/SpireAdvisor-Assistant-Windows.zip) · [Previous Mac walkthrough (Mandarin, older UI)](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.2.0-beta.2/SpireAdvisor-Mac-Guide-zh.mp4)
 
 **Install with an AI assistant**　[Windows prompt](docs/install/windows.en.md#ai) · [Mac prompt](docs/install/mac.en.md#ai)
 
@@ -50,7 +52,16 @@ This port brings YuuLuo’s SpireAdvisor game assistant and SpireNet character m
 
 The installer converts six SpireNet v2.2 checkpoints from the author’s v0.114.0 release. SpireAdvisor v1.9.0 supports them on game v0.115.0. Results on the older game do not predict win rates here.
 
-On Mac, all six models matched PyTorch in 18 conversion checks. The iPhone 17 Pro passed reference decisions for all six characters and displayed live Ironclad advice and a top-bar win estimate. Simulator tests covered settings layout and taps at four window sizes. Live runs for the other five characters and installation on Windows remain untested. The screenshots and collapsed table cover earlier versions.
+**Startup measurements**　Both devices ran SpireAdvisor, BaseLib v3.4.10 and Quick Restart 2 v2.0.0 and passed on-device reference checks for all six characters.
+
+| Device | Launcher start to game menu |
+| --- | --- |
+| iPhone 17 Pro | 10.93 s median across three launches (10.12, 10.93 and 11.97 s). One run on the previous release took 27.01 s. |
+| M1 iPad Pro | 16.74 s in one normal launch |
+
+Timing used an automatic Play tap and excluded first-time shader preparation, reference checks and manual waits. The menu may briefly pause after appearing. The update reduces repeated type and ID lookups. To keep the intro, turn off **Skip intro at startup** in **Settings F11**.
+
+All six models matched PyTorch in 18 conversion checks on Mac. The previous build displayed live Ironclad advice and a top-bar win estimate on iPhone 17 Pro. Full runs for every character and installation on Windows remain untested for this release. The screenshots and collapsed table cover earlier versions.
 
 <details>
 <summary>Device tests on game v0.114.0</summary>
@@ -84,10 +95,10 @@ Download the assistant for your computer, unzip it, double-click and choose **St
 
 1. If prompted, enable **Settings → Privacy & Security → Developer Mode**, restart and confirm. If iOS reports an untrusted developer when you open the app, trust your own developer account in **Settings → General → VPN & Device Management**.
 2. Open **STS2 Mobile**, sign in to the Steam account that owns the game, select `public-beta` and confirm v0.115.0 (build `27301894`). Stay online until the initial game download and preparation finish.
-3. Save `SpireAdvisor-Mod.zip` in Files on the device. In the launcher, open **Mods → Import from Files**, select the ZIP, tap **Add code mod** and enable **SpireAdvisor**. Follow any prompts and tap **Play**. If **Preparing effects** appears after installation or an upgrade, allow a few minutes and reopen the app when prompted. If asked about a previous incomplete start, choose **Play with mods** once you have confirmed mod compatibility. The screen may stay black for about 30 seconds while the game loads. Leave the app open until the main menu appears. Load times vary by device.
+3. Save `SpireAdvisor-Mod.zip` in Files on the device. In the launcher, open **Mods → Import from Files**, select the ZIP, tap **Add code mod** and enable **SpireAdvisor**. Follow any prompts and tap **Play**. If **Preparing effects** appears after installation or an upgrade, allow a few minutes and reopen the app when prompted. If asked about a previous incomplete start, choose **Play with mods** once you have confirmed mod compatibility. The screen may go black while loading. Some devices can take 30 seconds or longer. Leave the app open until the main menu appears. Load times vary by device.
 4. Disconnect USB and enter a single-player battle. Play a card and check that the recommendations update for the new hand. Tap **AI** at the edge of the screen to restore the panel.
 
-BaseLib’s `SceneConversionPatch` cannot patch scene instantiation in GodotSharp on the tested phone. Other mods relying on that feature may be affected. SpireAdvisor runs independently.
+BaseLib’s `SceneConversionPatch` cannot patch scene instantiation in GodotSharp on both tested devices. Other mods relying on that feature may be affected. SpireAdvisor runs independently.
 
 For Quick Restart 2, install it and BaseLib from **Mods → Browse Steam Workshop**. With BaseLib v3.4.10, disable the legacy BaseLib Compatibility Helper. [BaseLib](https://steamcommunity.com/sharedfiles/filedetails/?id=3737335127) · [Quick Restart 2](https://steamcommunity.com/sharedfiles/filedetails/?id=3737322022)
 
@@ -149,7 +160,7 @@ The scripts verify the six checkpoint hashes, compare each ONNX graph with its P
 | Playing day to day | Disconnect the computer once the initial game setup finishes. Inference runs on the device for all six characters, including offline. |
 | Renewing a free Apple ID signature | The signature lasts 7 days. If it expires, reinstall the same IPA over the existing app with the original Apple ID and Bundle ID using Sideloadly. Keep the app installed to preserve local saves. |
 | Automatic refresh over Wi-Fi | Pair once over USB and enable automatic refresh in Sideloadly. The computer’s refresh service must be running and the device on the same Wi-Fi for renewal. Enable Wi-Fi sync in Finder on Mac. Windows may need Bonjour. |
-| Upgrading this project | Export saves and use the assistant that matches the new game build. Install the updated IPA over the app with the original signing team and Bundle ID, import the matching mod ZIP and confirm it is enabled. |
+| Upgrading this project | Replace only the mod ZIP for v0.4.0-beta.1 → beta.2. For other versions, follow the release notes and keep the existing app and saves. |
 | A new Steam Beta | Check the compatibility table above. A successful retest can be recorded there. Launcher or AI updates depend on what changed. |
 
 A signature renewal keeps existing game resources and saves when installed in place. If you only own an iPhone or iPad, this guide still requires access to a computer for first installation. [Sideloadly refresh FAQ](https://sideloadly.io/) · [Upstream renewal and save guidance](https://github.com/MikeMikerson/sts2-ios-launcher-public#install-without-a-mac-windows)
