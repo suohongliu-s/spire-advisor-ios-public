@@ -4,11 +4,13 @@
 
 这个项目把 YuuLuo 的 SpireAdvisor 游戏助手和 SpireNet 角色模型接入了 Michael Farrelly（MikeMikerson）开发的 STS2 Mobile，让你在 iPhone 或 iPad 上玩《杀戮尖塔 2》时，直接在游戏里查看 AI 建议。[SpireAdvisor](https://github.com/YuuLuo/spire-advisor) · [SpireNet](https://github.com/YuuLuo/spirenet) · [STS2 Mobile](https://github.com/MikeMikerson/sts2-ios-launcher-public) · [完整致谢与许可](#credits)
 
-**按游戏版本下载**　v0.115.0（构建 27301894）用 [iOS v0.4.0-beta.1 测试包](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/tag/v0.4.0-beta.1)，v0.114.0（构建 26909018）用 [iOS v0.1.1](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/tag/v0.1.1)。
+**按游戏版本下载**　v0.115.0（构建 27301894）用 [iOS v0.4.0-beta.2 测试包](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/tag/v0.4.0-beta.2)，v0.114.0（构建 26909018）用 [iOS v0.1.1](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/tag/v0.1.1)。
 
-**从旧版升级** 升级前请导出存档，用新版助手生成 IPA，沿用原签名团队和 Bundle ID 覆盖安装，再导入同版模组 ZIP。
+**已安装 v0.4.0-beta.1**　用 iPhone 或 iPad [下载新版模组 ZIP](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.4.0-beta.2/SpireAdvisor-Mod.zip)，无需重新签名或安装 IPA。在启动器点 **Mods → Import from Files**，选择 ZIP，确认替换并启用 SpireAdvisor，按提示重开。
 
-**安装或升级 v0.115.0**　[下载 Mac 助手（Apple 芯片）](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.4.0-beta.1/SpireAdvisor-Assistant-Mac.zip) · [下载 Windows 助手（x64）](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.4.0-beta.1/SpireAdvisor-Assistant-Windows.zip) · [旧版 Mac 安装视频（界面有变化）](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.2.0-beta.2/SpireAdvisor-Mac-Guide-zh.mp4)
+**从更早版本升级**　先导出存档，再用新版助手生成 IPA。沿用原签名团队和 Bundle ID 覆盖安装，最后导入新版模组 ZIP。
+
+**安装或升级 v0.115.0**　[下载 Mac 助手（Apple 芯片）](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.4.0-beta.2/SpireAdvisor-Assistant-Mac.zip) · [下载 Windows 助手（x64）](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.4.0-beta.2/SpireAdvisor-Assistant-Windows.zip) · [旧版 Mac 安装视频（界面有变化）](https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.2.0-beta.2/SpireAdvisor-Mac-Guide-zh.mp4)
 
 **让 AI 帮我安装**　[Windows 提示词](docs/install/windows.zh.md#ai) · [Mac 提示词](docs/install/mac.zh.md#ai)
 
@@ -50,7 +52,16 @@
 
 六个角色均使用 SpireNet v2.2。原作者的模型下载文件名带有 v0.114.0，SpireAdvisor v1.9.0 支持在游戏 v0.115.0 使用这些模型。旧版游戏的胜率数据仅供参考。
 
-Mac 上已完成六角色共 18 组 PyTorch 与 ONNX 输出对比。iPhone 17 Pro 上已通过六角色参考局面自检，铁甲战士单人局已验证建议和顶栏胜率。模拟器验证了四种窗口尺寸下的设置页布局和点按位置。其他五个角色尚未逐一实战，Windows 助手已交叉编译，未在 Windows 真机验证。 上方截图和下方折叠表来自旧版。
+**启动实测**　两台设备均启用 SpireAdvisor、BaseLib v3.4.10 和 Quick Restart 2 v2.0.0，六角色本地自检均通过。
+
+| 设备 | 从启动器启动到游戏主菜单 |
+| --- | --- |
+| iPhone 17 Pro | 中位数 10.93 秒，三次分别为 10.12、10.93、11.97 秒。上一版单次为 27.01 秒。 |
+| M1 iPad Pro | 16.74 秒（一次普通启动） |
+
+计时使用自动点击 Play，不含首次特效预热、六角色自检或手动等待。主菜单出现后可能还有短暂卡顿。新版减少了游戏类型和编号的重复计算。想保留片头，可在 **完整设置 F11** 中关闭「启动时跳过片头」。
+
+Mac 上已完成六角色共 18 组 PyTorch 与 ONNX 输出对比。上一版在 iPhone 17 Pro 上验证过铁甲战士的实战建议和顶栏胜率。本次未逐一实战，也未在 Windows 真机测试安装。上方截图和下方折叠表来自旧版。
 
 <details>
 <summary>v0.114.0 的设备实测记录</summary>
@@ -84,7 +95,7 @@ Mac 上已完成六角色共 18 组 PyTorch 与 ONNX 输出对比。iPhone 17 Pr
 
 1. 如有提示，在**设置 → 隐私与安全性 → 开发者模式**启用并按提示重启、确认。若打开应用时提示开发者未受信任，到**设置 → 通用 → VPN 与设备管理**信任自己的开发者账号。
 2. 打开 **STS2 Mobile**，用拥有游戏的 Steam 账号登录，选择 `public-beta`，核对 v0.115.0（构建 `27301894`），联网完成首次游戏资源准备。
-3. 将 `SpireAdvisor-Mod.zip` 存入设备的「文件」。在启动器打开 **Mods → Import from Files**，选择此 ZIP，点 **Add code mod**，启用 **SpireAdvisor**。按提示操作，点 **Play**。首次安装或升级看到 **Preparing effects** 时，请留在应用内等几分钟，完成后按提示关闭再打开。如果询问是否跳过模组，请在确认模组兼容后选择 **Play with mods**。加载时屏幕可能会黑约 30 秒。请保持游戏打开，等主菜单出现。不同设备的加载时间会有差异。
+3. 将 `SpireAdvisor-Mod.zip` 存入设备的「文件」。在启动器打开 **Mods → Import from Files**，选择此 ZIP，点 **Add code mod**，启用 **SpireAdvisor**。按提示操作，点 **Play**。首次安装或升级看到 **Preparing effects** 时，请留在应用内等几分钟，完成后按提示关闭再打开。如果询问是否跳过模组，请在确认模组兼容后选择 **Play with mods**。加载时可能短暂黑屏，部分设备需等 30 秒或更久。请保持游戏打开，等主菜单出现。
 4. 拔掉 USB，进入一个单人战斗。打出一张牌后，面板应按新手牌更新建议。如果面板已收起，点屏幕边缘的 **AI** 恢复。
 
 真机上 BaseLib 的 `SceneConversionPatch` 无法修改 GodotSharp 的场景实例化方法，依赖此功能的其他模组可能受影响。SpireAdvisor 可独立运行。
@@ -147,7 +158,7 @@ python mobile/package_assets.py --launcher "$LAUNCHER_APP" --python "$PYTHON_XCF
 | 日常游玩 | 首次资源准备完成后可以断开电脑。六角色 AI 在设备本地推理，离线也能给建议。 |
 | 免费 Apple ID 续签 | 签名有效期为 7 天。到期打不开时，用相同 Apple ID 和 Bundle ID 通过 Sideloadly 覆盖安装原 IPA。保留应用，卸载会删除本机存档。 |
 | 用 Wi-Fi 自动续签 | 首次用 USB 配对，在 Sideloadly 启用自动刷新。续签时让电脑运行其后台服务，并与设备处于同一 Wi-Fi。Mac 在 Finder 开启 Wi-Fi 同步；Windows 按需安装 Bonjour。 |
-| 更新本项目 | 先导出存档，再用与目标游戏构建匹配的助手生成 IPA 和模组 ZIP。沿用签名团队和 Bundle ID 覆盖安装新版 IPA，然后导入同版 Mod ZIP 并确认启用。 |
+| 更新本项目 | 从 v0.4.0-beta.1 升到 beta.2 只需替换模组 ZIP。其他版本请按对应发布说明操作，保留原应用和存档。 |
 | Steam 推送新 Beta | 先查顶部兼容表。新构建通过复测即可更新兼容表；启动器或 AI 是否要发新版取决于实际变化。 |
 
 续签后可以继续使用已有游戏资源和存档。仅有 iPhone 或 iPad 的用户，当前教程仍需要借用电脑完成首次安装。[Sideloadly 续签说明](https://sideloadly.io/) · [启动器的存档与覆盖安装说明](https://github.com/MikeMikerson/sts2-ios-launcher-public#install-without-a-mac-windows)

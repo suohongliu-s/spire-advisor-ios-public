@@ -28,7 +28,7 @@ def build(ui, refs, output, dotnet):
                         "-p:UseSharedCompilation=false", "-p:DebugType=None", "-p:DebugSymbols=false",
                         f"-p:Sts2RefsDir={refs}", f"-p:PathMap={root}=/_/src"], check=True)
         meta = json.loads((mod / "SpireAdvisor.json").read_text())
-        meta.update(min_game_version="0.115.0", version="0.4.0-beta.1", name="SpireAdvisor · iOS", description="Six on-device SpireNet v2.2 single-player specialists with touch and keyboard controls.")
+        meta.update(min_game_version="0.115.0", version="0.4.0-beta.2", name="SpireAdvisor · iOS", description="Six on-device SpireNet v2.2 single-player specialists with touch and keyboard controls.")
         with zipfile.ZipFile(output, "x", compression=zipfile.ZIP_DEFLATED) as archive:
             archive.write(mod / "bin/Release/net9.0/SpireAdvisor.dll", "SpireAdvisor/SpireAdvisor.dll")
             archive.writestr("SpireAdvisor/SpireAdvisor.json", json.dumps(meta, ensure_ascii=False, indent=2))

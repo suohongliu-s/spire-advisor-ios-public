@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-const release = "https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.4.0-beta.1/"
+const release = "https://github.com/suohongliu-s/spire-advisor-ios-public/releases/download/v0.4.0-beta.2/"
 const weightsName = "STS2-v0.114.0-A10-six-roles-1207ctrl-20261203.zip"
 
 type asset struct {
@@ -29,9 +29,9 @@ type asset struct {
 
 var weights = asset{weightsName, "https://github.com/YuuLuo/spirenet/releases/download/v2.2/" + weightsName, "a5f36ab0b73f6b02a9754b745e9c8d50197354b63fb6204ec21d03bf01446158", 520072036}
 var kit = asset{"SpireAdvisor-iOS-Installer.zip", release + "SpireAdvisor-iOS-Installer.zip", "cf0bd40ba6a541080a04c2b510718d8945590b88ac383842ba9570d3b2489408", 8236778}
-var mod = asset{"SpireAdvisor-Mod.zip", release + "SpireAdvisor-Mod.zip", "b4b35417e12f8917e1921435cecb269a8108cf95ec399adddb211128363c5d66", 315460}
+var mod = asset{"SpireAdvisor-Mod.zip", release + "SpireAdvisor-Mod.zip", "f15b355c34b7361d5b295e6ac7fb6cf9dd2aa2bc00302ad8b907eb417eb35978", 316984}
 
-// Companion inputs pinned by the v0.4.0-beta.1 kit. Use the raw commit URL for
+// Companion inputs pinned by the v0.4.0-beta.2 kit. Use the raw commit URL for
 // localization so public installs do not consume the GitHub REST API quota.
 var kitInputs = []asset{
 	{"fair-localization-eng.json", "https://raw.githubusercontent.com/YuuLuo/spire-advisor/e4e55d5c72b6e3ef425ffd2249d6d971ad799e6a/vocab/fair-localization-eng.json", "06200e3a94994feae0fcf635876dd9eefe3e27168b183b176626769147d685a8", 651550},
@@ -79,7 +79,7 @@ func resolveRelease(ctx context.Context, a asset) (string, error) {
 		return "", e
 	}
 	req.Header.Set("Accept", "application/octet-stream")
-	req.Header.Set("User-Agent", "SpireAdvisor-Installer/1.2")
+	req.Header.Set("User-Agent", "SpireAdvisor-Installer/1.3")
 	r, e := c.Do(req)
 	if e != nil {
 		return "", e
@@ -111,7 +111,7 @@ func fetchPart(ctx context.Context, file *os.File, a asset, start, end int64, pa
 	if partial {
 		req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", start, end))
 	}
-	req.Header.Set("User-Agent", "SpireAdvisor-Installer/1.2")
+	req.Header.Set("User-Agent", "SpireAdvisor-Installer/1.3")
 	r, e := client.Do(req)
 	if e != nil {
 		var ue *url.Error
@@ -338,7 +338,7 @@ func assemble(cache, outputRoot string, tell report) (string, error) {
 	if e = os.WriteFile(filepath.Join(staging, mod.Name), data, 0600); e != nil {
 		return "", e
 	}
-	dest := filepath.Join(outputRoot, "SpireAdvisor-v0.4.0-beta.1-"+strings.TrimPrefix(filepath.Base(staging), ".spire-"))
+	dest := filepath.Join(outputRoot, "SpireAdvisor-v0.4.0-beta.2-"+strings.TrimPrefix(filepath.Base(staging), ".spire-"))
 	if e = os.Rename(staging, dest); e != nil {
 		return "", e
 	}
